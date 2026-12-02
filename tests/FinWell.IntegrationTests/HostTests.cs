@@ -63,6 +63,21 @@ public class HostTests(PostgresFixture fx)
     }
 
     [Fact]
+    public async Task ConfiguredPublicOrigin_IsAccepted_BehindTunnel()
+    {
+        using var factory = fx.Factory.WithWebHostBuilder(b => b.UseSetting("Security:AllowedOrigins:0", "https://finwell.example.dev"));
+        var http = factory.CreateClient();
+        http.DefaultRequestHeaders.Add("X-Dev-User", $"{Guid.NewGuid():N}@finwell.test");
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/categories")
+        {
+            Content = new StringContent("""{"name":"Viagem","kind":"Expense"}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Add("X-FinWell-Client", "web");
+        req.Headers.Add("Origin", "https://finwell.example.dev");
+        Assert.Equal(HttpStatusCode.Created, (await http.SendAsync(req)).StatusCode);
+    }
+
+    [Fact]
     public async Task AC13_ProposedWrite_OnlyAppliesAfterApproval_AndOnlyOnce()
     {
         var api = fx.NewUser();

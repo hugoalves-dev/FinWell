@@ -1,47 +1,40 @@
 # FinWell — Runbook de operação
 
-## Topologia
+## Topologia (VPS)
 
-Um contêiner (`app`) serve SPA, REST `/api/v1`, MCP `/mcp` e o webhook `/webhooks/pluggy`. Um contêiner `migrate` (mesma imagem, comando `migrate`) roda antes do app em cada deploy. O PostgreSQL usa database e role exclusivos. O Cloudflare Tunnel (`cloudflared`) publica o app sem porta pública na origem; o Cloudflare Access protege tudo, e só o webhook pode ter uma política própria de bypass.
+O app roda em `/docker/finwell` (`compose.yaml` + `.env`, dono `deploy`) e é publicado só em `127.0.0.1:18190`. O `cloudflared` roda como serviço systemd no host e encaminha `https://finwell.hugojava.dev` para essa porta, protegido pelo Cloudflare Access. Não há proxy reverso. O PostgreSQL é o container compartilhado `postgres`; o FinWell usa database e role exclusivos (`finwell`) pela rede Docker interna `finwell_net`.
 
 ```
-Internet → Cloudflare Access → Tunnel → app:8080 ─┬─ PostgreSQL (rede interna)
-                                                  └─ OTLP → Grafana (opcional)
+Internet → Cloudflare Access → Tunnel (cloudflared/systemd) → 127.0.0.1:18190 → finwell-app
+                                                                                    │ finwell_net
+                                                                                    └→ postgres:5432
 ```
 
-## Primeira instalação (VPS)
+## Primeira instalação (já feita em 2026-12-02)
 
-1. Crie database e role dedicados no PostgreSQL existente:
-   ```sql
-   CREATE ROLE finwell LOGIN PASSWORD '...';
-   CREATE DATABASE finwell OWNER finwell;
-   REVOKE ALL ON DATABASE finwell FROM PUBLIC;
-   ```
-2. No Cloudflare Zero Trust:
-   - Crie um **Tunnel** e copie o token.
-   - Crie uma **Access Application** (self-hosted) para o hostname do FinWell, com política que permita só o seu e-mail. Copie o **AUD tag**.
-   - Para o MCP, avalie o *Managed OAuth* do Access para clientes compatíveis (spec §6.2). Valide discovery, o challenge 401 e a autorização com o cliente real antes de declarar compatibilidade.
-   - Se usar Pluggy: crie uma política de **Bypass apenas para `/webhooks/pluggy`**. Nunca libere `/api` ou `/mcp`.
-3. Copie `deploy/.env.example` para `deploy/.env` e preencha (permissão `600`).
-4. Ajuste `FINWELL_IMAGE` no `.env` para a imagem publicada pelo CI e rode:
-   ```bash
-   docker compose --env-file .env --profile prod run --rm migrate
-   docker compose --env-file .env --profile prod up -d app cloudflared
-   ./smoke.sh
-   ```
+1. Rede e banco (usuário `deploy`):
+   - `docker network create finwell_net`
+   - `docker network connect finwell_net postgres`
+   - role e database `finwell` com senha aleatória
+2. Com sudo:
+   - `install -d -o deploy -g deploy /docker/finwell`
+   - acrescentar `finwell_net` (external) ao `/docker/postgres/compose.override.yaml`, para a conexão sobreviver à recriação do container
+3. `.env` em `/docker/finwell/.env` (modelo: `deploy/.env.example`, `chmod 600`).
+4. O CI copia `compose.yaml` e os scripts e roda `deploy.sh` a cada push no `master`.
 
 ## Deploy
 
-```bash
-deploy/deploy.sh <tag>      # backup → migrate → app → smoke test (rollback automático do app se o smoke falhar)
-```
+Automático: push no `master`, depois testes, imagem `ghcr.io/hugoalves-dev/finwell:{latest,sha-…}` e o job `deploy-vps`. O job copia `deploy/compose.yaml` e os scripts para `/docker/finwell` e executa `deploy.sh`: pull → `migrate` (one-shot) → `up -d --no-deps app` → smoke test. O postgres compartilhado nunca é recriado.
 
-- Migrations devem ser compatíveis com a versão anterior (expand/contract). Se uma migration de risco precisar ser revertida, restaure o backup `pre-deploy-<tag>`.
-- O CI (`.github/workflows/ci.yml`) testa, gera a imagem `ghcr.io/<owner>/finwell:sha-…` e, via `workflow_dispatch` com `deploy=true`, chama `deploy.sh` por SSH. Os secrets são `DEPLOY_SSH_KEY`, `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER` e `DEPLOY_SSH_KNOWN_HOSTS`. Use uma chave restrita (forced command).
+Secrets do repositório: `SSH_KEY`, `SSH_PORT`, `VPS_IP`, `VPS_USER` e `SSH_KNOWN_HOSTS`. O login no GHCR usa o `GITHUB_TOKEN` do workflow, passado por stdin, com logout ao fim.
+
+Rollback manual: `cd /docker/finwell && FINWELL_IMAGE=ghcr.io/hugoalves-dev/finwell:sha-<anterior> ./deploy.sh`. As migrations devem ser compatíveis com a versão anterior (expand/contract).
+
+Depois de configurar o Cloudflare Access, edite no `.env` `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` e `OWNER_EMAIL` e rode `docker compose up -d --no-deps app`.
 
 ## Backup e restore
 
-- `deploy/backup.sh` gera um `pg_dump` em formato custom (snapshot consistente), cifra com `age` e envia via `rclone`, com retenção de `BACKUP_RETENTION_DAYS`.
+- `deploy/backup.sh` (em `/docker/finwell`) gera um `pg_dump` em formato custom (snapshot consistente), cifra com `age` e envia via `rclone`, com retenção de `BACKUP_RETENTION_DAYS`.
 - Agendamento sugerido (RPO 24 h): `0 3 * * * /home/<user>/finwell/deploy/backup.sh scheduled` no cron do host.
 - **Teste de restore (mensal):** crie um database `finwell_restore_test` e rode `deploy/restore.sh <arquivo> <identidade-age> postgresql://…/finwell_restore_test`. Depois suba um app apontando para ele e rode `smoke.sh`. Confira contas, faturas e reservas (AC-16). Registre o tempo total para validar o RTO de 4 h.
 - Exportação para o usuário: Configurações › Integrações e dados › Backup JSON (`finwell-export/v1`).

@@ -1,78 +1,56 @@
-# FinWell — production-like stack.
-#   docker compose --env-file .env --profile prod up -d        (Cloudflare Tunnel, no public ports)
-#   docker compose --env-file .env --profile local up -d       (local Postgres + app on 127.0.0.1:8080)
-# Migrations run as a one-shot service before the app (never concurrently on app startup).
+# FinWell — VPS stack (lives in /docker/finwell next to .env).
+#
+# - The app is published only on 127.0.0.1:${FINWELL_PORT}; Cloudflare Tunnel (cloudflared as systemd
+#   on the host) forwards to it, protected by Cloudflare Access. No reverse proxy.
+# - PostgreSQL is the shared "postgres" container, reached over the private Docker network finwell_net
+#   (the postgres container is attached to it). The database port is never used by FinWell.
+# - Migrations run as a one-shot service before the app (never concurrently on app startup).
 
 name: finwell
 
 x-app: &app
-  image: ${FINWELL_IMAGE:-ghcr.io/OWNER/finwell:latest}
+  image: ${FINWELL_IMAGE:-ghcr.io/hugoalves-dev/finwell:latest}
   environment:
-    ConnectionStrings__FinWell: ${FINWELL_DB_CONNECTION}
+    ConnectionStrings__FinWell: Host=postgres;Port=5432;Database=${DB_NAME:-finwell};Username=${DB_USERNAME:-finwell};Password=${DB_PASSWORD:?set DB_PASSWORD}
     Auth__Mode: ${AUTH_MODE:-CloudflareAccess}
     Auth__TeamDomain: ${CF_ACCESS_TEAM_DOMAIN:-}
     Auth__Audiences__0: ${CF_ACCESS_AUD:-}
     Auth__OwnerEmail: ${OWNER_EMAIL:-}
+    Security__AllowedOrigins__0: ${PUBLIC_ORIGIN:-}
     Pluggy__ClientId: ${PLUGGY_CLIENT_ID:-}
     Pluggy__ClientSecret: ${PLUGGY_CLIENT_SECRET:-}
     Pluggy__WebhookSecret: ${PLUGGY_WEBHOOK_SECRET:-}
     OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     OTEL_SERVICE_NAME: finwell
+    TZ: America/Sao_Paulo
   read_only: true
   tmpfs: [/tmp]
   security_opt: [no-new-privileges:true]
   cap_drop: [ALL]
+  networks: [finwell_net]
 
 services:
   migrate:
     <<: *app
     command: ["migrate"]
     restart: "no"
-    networks: [backend]
-    depends_on:
-      db:
-        condition: service_healthy
-        required: false
 
   app:
     <<: *app
+    container_name: finwell-app
     restart: unless-stopped
-    networks: [backend, edge]
     depends_on:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${FINWELL_LOCAL_PORT:-8080}:8080"
-
-  db:
-    profiles: [local]
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: finwell
-      POSTGRES_USER: finwell
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
-    volumes: [db-data:/var/lib/postgresql/data]
-    networks: [backend]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U finwell -d finwell"]
-      interval: 5s
-      retries: 10
-
-  cloudflared:
-    profiles: [prod]
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: ["tunnel", "--no-autoupdate", "run"]
-    environment:
-      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:-}
-    networks: [edge]
-    depends_on: [app]
+      - "127.0.0.1:${FINWELL_PORT:-18190}:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384M
 
 networks:
-  backend:
-    internal: true
-  edge: {}
-
-volumes:
-  db-data: {}
+  finwell_net:
+    name: finwell_net
+    external: true
