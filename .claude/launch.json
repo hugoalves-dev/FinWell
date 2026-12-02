@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "finwell",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/FinWell.Host", "--launch-profile", "http"],
+      "port": 5180
+    }
+  ]
+}

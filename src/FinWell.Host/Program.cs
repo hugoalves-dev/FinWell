@@ -6,6 +6,7 @@ using FinWell.Host.Endpoints;
 using FinWell.Host.Http;
 using FinWell.Host.Mcp;
 using FinWell.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
@@ -56,6 +57,15 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
 }
 
 var app = builder.Build();
+
+// Controlled deploy step: `FinWell.Host migrate` applies migrations and exits (never on normal startup).
+if (args.Contains("migrate"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<FinWell.Infrastructure.Persistence.FinWellDbContext>().Database.MigrateAsync();
+    Console.WriteLine("Migrations applied.");
+    return;
+}
 
 app.UseExceptionHandler();
 app.UseFinWellSecurity();

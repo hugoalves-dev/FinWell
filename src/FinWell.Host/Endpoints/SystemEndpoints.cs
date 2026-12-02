@@ -1,3 +1,4 @@
+using FinWell.Application.Audit;
 using FinWell.Application.Export;
 using FinWell.Application.Model;
 using FinWell.Application.PendingActions;
@@ -28,6 +29,7 @@ public static class SystemEndpoints
             Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(await s.TransactionsCsvAsync(ct))).ToArray(),
                 "text/csv", $"finwell-transacoes.csv"));
 
+        api.MapGet("/audit", (AuditService s, int? take, CancellationToken ct) => s.ListAsync(take ?? 50, ct)).WithTags("Sistema");
         api.MapGet("/me", (HttpContext ctx, AuthOptions auth) => new
         {
             email = ctx.User.FindFirst(AuthSetup.EmailClaim)?.Value,

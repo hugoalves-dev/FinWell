@@ -139,6 +139,16 @@ public class HostTests(PostgresFixture fx)
     }
 
     [Fact]
+    public async Task AuditTrail_ListsRecentOperations()
+    {
+        var api = fx.NewUser();
+        await CreateAccount(api, "Conta", 10000);
+        var audit = await api.GetAsync("/api/v1/audit?take=10");
+        Assert.Contains(audit.EnumerateArray(), a => a.GetProperty("operation").GetString() == "account.create");
+        Assert.All(audit.EnumerateArray(), a => Assert.StartsWith("web:", a.GetProperty("actor").GetString()));
+    }
+
+    [Fact]
     public void DevelopmentAuth_IsRefusedInProduction()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
