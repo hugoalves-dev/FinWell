@@ -10,8 +10,8 @@ const config: CapacitorConfig = {
   webDir: "capacitor-shell",
   server: {
     url: origin,
-    // Access login redirects through the team domain; keep it inside the WebView so the cookie lands there.
-    allowNavigation: ["finwell.hugojava.dev", "*.cloudflareaccess.com"],
+    // Access login (and Google) never runs in the WebView: AccessLoginPlugin opens it in a Custom Tab.
+    allowNavigation: ["finwell.hugojava.dev"],
     errorPath: "index.html",
   },
   android: {

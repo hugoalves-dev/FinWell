@@ -24,7 +24,37 @@ public static class SystemEndpoints
             email = ctx.User.FindFirst(AuthSetup.EmailClaim)?.Value,
             authMode = auth.Mode,
         }).WithTags("Sistema");
+        api.MapGet("/auth/android", AndroidLogin).WithTags("Sistema").ExcludeFromDescription();
         return api;
+    }
+
+    private const string AndroidCallback = "dev.hugojava.finwell://auth";
+
+    /// <summary>
+    /// Android app login. Google refuses sign-in inside a WebView, so the app signs in through Cloudflare Access in a
+    /// Chrome Custom Tab and lands here: the request already passed Access and this API's JWT validation (owner only).
+    /// The page hands that same Access token back to the app, which uses it as its CF_Authorization cookie. The app's
+    /// random state is echoed so it only accepts the login it started.
+    /// </summary>
+    private static IResult AndroidLogin(HttpContext ctx, string? state)
+    {
+        if (state is null || !System.Text.RegularExpressions.Regex.IsMatch(state, "^[A-Za-z0-9_-]{16,128}$"))
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Login do app inválido", detail: "Parâmetro state ausente ou inválido.");
+        var token = ctx.Request.Headers["Cf-Access-Jwt-Assertion"].FirstOrDefault() ?? ctx.Request.Cookies["CF_Authorization"];
+        if (string.IsNullOrEmpty(token))
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Login do app indisponível", detail: "Disponível apenas com Cloudflare Access.");
+
+        var link = System.Net.WebUtility.HtmlEncode($"{AndroidCallback}#token={Uri.EscapeDataString(token)}&state={state}");
+        var html = $"""
+            <!doctype html>
+            <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta http-equiv="refresh" content="0;url={link}"><title>FinWell</title></head>
+            <body style="font-family:system-ui,sans-serif;background:#0b0d12;color:#e5e7eb;text-align:center;padding:48px 24px">
+            <p>Login concluído.</p><p><a href="{link}" style="display:inline-block;padding:12px 24px;border-radius:8px;background:#4f46e5;color:#fff;text-decoration:none">Voltar ao app FinWell</a></p>
+            </body></html>
+            """;
+        ctx.Response.Headers.CacheControl = "no-store";
+        return Results.Content(html, "text/html; charset=utf-8");
     }
 
     /// <summary>

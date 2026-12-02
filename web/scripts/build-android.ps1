@@ -18,7 +18,10 @@ Push-Location $web
 try {
     npx cap sync android
     Push-Location android
-    try { .\gradlew.bat assembleRelease --no-daemon } finally { Pop-Location }
+    try {
+        .\gradlew.bat assembleRelease --no-daemon
+        if ($LASTEXITCODE -ne 0) { throw "Gradle build failed ($LASTEXITCODE)" }
+    } finally { Pop-Location }
     $apk = Join-Path $web "android/app/build/outputs/apk/release/app-release.apk"
     Write-Host "APK: $apk"
 } finally { Pop-Location }

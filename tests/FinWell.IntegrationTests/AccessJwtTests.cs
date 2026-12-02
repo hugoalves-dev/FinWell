@@ -117,6 +117,40 @@ public sealed class AccessJwtTests(PostgresFixture fx) : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/accounts", null));
 
     [Fact]
+    public async Task AndroidLogin_HandsValidatedAccessTokenToTheApp()
+    {
+        var token = Token();
+        var state = "s0me-Random_state-1234567890abcdef";
+        var req = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/auth/android?state={state}");
+        req.Headers.Add("Cf-Access-Jwt-Assertion", token);
+        var res = await Factory.CreateClient().SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("text/html", res.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("no-store", res.Headers.CacheControl?.ToString());
+        var html = await res.Content.ReadAsStringAsync();
+        Assert.Contains($"dev.hugojava.finwell://auth#token={token}&amp;state={state}", html);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("short")]
+    [InlineData("has spaces and more than sixteen chars")]
+    [InlineData("%22%3E%3Cscript%3Ealert(1)%3C/script%3E-padding")]
+    public async Task AndroidLogin_RejectsMissingOrMalformedState(string state)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/auth/android?state={state}");
+        req.Headers.Add("Cf-Access-Jwt-Assertion", Token());
+        Assert.Equal(HttpStatusCode.BadRequest, (await Factory.CreateClient().SendAsync(req)).StatusCode);
+    }
+
+    [Fact]
+    public async Task AndroidLogin_RequiresTheOwnerAccessToken()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/auth/android?state=s0me-Random_state-1234567890abcdef", null));
+        Assert.Equal(HttpStatusCode.Forbidden, await Get("/api/v1/auth/android?state=s0me-Random_state-1234567890abcdef", Token(email: "intruder@finwell.test")));
+    }
+
+    [Fact]
     public async Task McpInitializeAndToolsList_WorkWithAccessJwt()
     {
         var http = Factory.CreateClient();
