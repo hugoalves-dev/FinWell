@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FinWell</string>
+    <string name="title_activity_main">FinWell</string>
+    <string name="package_name">dev.hugojava.finwell</string>
+    <string name="custom_url_scheme">dev.hugojava.finwell</string>
+</resources>

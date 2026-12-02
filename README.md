@@ -41,6 +41,13 @@ Para desenvolver o frontend com hot reload, rode `npm run dev` em `web/` (porta 
 
 No ambiente `Development` a autenticação usa uma identidade fixa (`dev@finwell.local`). Esse modo é recusado em `Production`.
 
+## App Android (Capacitor)
+
+`web/android` é um app [Capacitor](https://capacitorjs.com/) que abre `https://finwell.hugojava.dev` num WebView, com o mesmo login do Cloudflare Access. O APK é assinado e gerado para arm64-v8a.
+
+- **CI:** `.github/workflows/android.yml` gera o APK assinado e publica uma Release `android-v1.0.<run>` quando o shell Android muda (ou manualmente, por *Run workflow*). A chave vem dos secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`.
+- **Local:** `web/scripts/build-android.ps1 -JavaHome "<JDK 21, ex.: jbr do Android Studio>"`. Ele lê a keystore e as senhas de `~/.android/finwell/finwell-signing.env`, que fica fora do repositório.
+
 ## Testes
 
 ```bash
