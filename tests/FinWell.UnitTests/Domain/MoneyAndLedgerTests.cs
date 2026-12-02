@@ -14,11 +14,21 @@ public class MoneyAndLedgerTests
     }
 
     [Fact]
-    public void Split_UnevenTotal_RemainderGoesToFirstInstallments()
+    public void Split_UnevenTotal_FirstInstallmentTakesTheWholeRemainder()
     {
         var parts = InstallmentSplitter.Split(10000, 3);
         Assert.Equal(new long[] { 3334, 3333, 3333 }, parts);
         Assert.Equal(10000, parts.Sum());
+    }
+
+    [Theory]
+    [InlineData(95000, 7, 13574, 13571)] // Nubank: R$ 950,00 em 7x = 135,74 + 6 × 135,71
+    [InlineData(12990, 4, 3249, 3247)]   // Nubank: R$ 129,90 em 4x = 32,49 + 3 × 32,47
+    public void Split_MatchesBrazilianIssuers(long total, int count, long first, long others)
+    {
+        var parts = InstallmentSplitter.Split(total, count);
+        Assert.Equal(first, parts[0]);
+        Assert.All(parts.Skip(1), p => Assert.Equal(others, p));
     }
 
     [Theory]

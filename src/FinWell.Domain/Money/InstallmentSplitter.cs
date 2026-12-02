@@ -3,8 +3,9 @@ namespace FinWell.Domain.Money;
 public static class InstallmentSplitter
 {
     /// <summary>
-    /// Splits a total into installments whose sum is exactly the total.
-    /// Leftover cents go to the first installments.
+    /// Splits a total into installments whose sum is exactly the total, the way Brazilian card issuers bill them:
+    /// every installment is the total divided and rounded down, and the first one takes all leftover cents
+    /// (Nubank: R$ 950,00 in 7x = 135,74 + 6 × 135,71).
     /// </summary>
     public static IReadOnlyList<long> Split(long totalCents, int count)
     {
@@ -13,10 +14,8 @@ public static class InstallmentSplitter
         MoneyCents.Ensure(totalCents);
 
         var baseAmount = totalCents / count;
-        var remainder = totalCents % count;
-        var parts = new long[count];
-        for (var i = 0; i < count; i++)
-            parts[i] = baseAmount + (i < remainder ? 1 : 0);
+        var parts = Enumerable.Repeat(baseAmount, count).ToArray();
+        parts[0] += totalCents % count;
         return parts;
     }
 }
