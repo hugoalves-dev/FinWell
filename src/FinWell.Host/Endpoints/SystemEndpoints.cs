@@ -25,8 +25,14 @@ public static class SystemEndpoints
             authMode = auth.Mode,
         }).WithTags("Sistema");
         api.MapGet("/auth/android", AndroidLogin).WithTags("Sistema").ExcludeFromDescription();
+        // Re-authentication hop: the web client navigates here when an API call was redirected to the Access login.
+        // A real navigation (not cached by the service worker) lets Access sign the user in, then this returns to the page.
+        api.MapGet("/auth/return", (string? to) => Results.Redirect(IsLocalPath(to) ? to! : "/")).WithTags("Sistema").ExcludeFromDescription();
         return api;
     }
+
+    private static bool IsLocalPath(string? path) =>
+        !string.IsNullOrEmpty(path) && path[0] == '/' && (path.Length == 1 || (path[1] != '/' && path[1] != '\\'));
 
     private const string AndroidCallback = "dev.hugojava.finwell://auth";
 

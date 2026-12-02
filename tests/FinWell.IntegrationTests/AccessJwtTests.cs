@@ -150,6 +150,27 @@ public sealed class AccessJwtTests(PostgresFixture fx) : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, await Get("/api/v1/auth/android?state=s0me-Random_state-1234567890abcdef", Token(email: "intruder@finwell.test")));
     }
 
+    [Theory]
+    [InlineData("/cartoes?mes=2027-01", "/cartoes?mes=2027-01")]
+    [InlineData("/", "/")]
+    [InlineData("//evil.example/x", "/")]
+    [InlineData("https://evil.example/", "/")]
+    [InlineData(@"/\evil.example", "/")]
+    [InlineData(null, "/")]
+    public async Task AuthReturn_RedirectsOnlyToLocalPaths(string? to, string expected)
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var req = new HttpRequestMessage(HttpMethod.Get, to is null ? "/api/v1/auth/return" : $"/api/v1/auth/return?to={Uri.EscapeDataString(to)}");
+        req.Headers.Add("Cf-Access-Jwt-Assertion", Token());
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+        Assert.Equal(expected, res.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task AuthReturn_RequiresAccess() =>
+        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/auth/return?to=/", null));
+
     [Fact]
     public async Task McpInitializeAndToolsList_WorkWithAccessJwt()
     {

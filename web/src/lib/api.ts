@@ -38,9 +38,16 @@ async function request<T>(method: string, url: string, body?: unknown, options: 
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
+      // The API never redirects; a redirect means Cloudflare Access is sending us to sign in.
+      redirect: "manual",
     });
   } catch {
     throw new ApiError({ status: 0, title: "Sem conexão", detail: "Não foi possível falar com o servidor. Verifique sua conexão e tente novamente." });
+  }
+
+  if (response.type === "opaqueredirect") {
+    reauthenticate();
+    throw new ApiError({ status: 401, title: "Sessão expirada", detail: "Sua sessão expirou. Entrando novamente…" });
   }
 
   if (response.status === 204) return undefined as T;
@@ -51,6 +58,21 @@ async function request<T>(method: string, url: string, body?: unknown, options: 
     throw new ApiError({ status: response.status, title: p.title ?? response.statusText, detail: p.detail, code: p.code });
   }
   return data as T;
+}
+
+const REAUTH_KEY = "finwell.reauth-at";
+const REAUTH_COOLDOWN_MS = 30_000;
+
+/**
+ * The page shell comes from the service worker cache, so an expired Access session never shows the sign-in page by
+ * itself: only API calls fail. A real navigation to a protected server route lets Access sign the user in (the Android
+ * app opens it in a browser tab) and then returns to the same page. Skipped while a recent attempt is still in flight.
+ */
+function reauthenticate() {
+  const last = Number(sessionStorage.getItem(REAUTH_KEY) ?? 0);
+  if (Date.now() - last < REAUTH_COOLDOWN_MS) return;
+  sessionStorage.setItem(REAUTH_KEY, String(Date.now()));
+  window.location.assign(`/api/v1/auth/return?to=${encodeURIComponent(window.location.pathname + window.location.search)}`);
 }
 
 function safeJson(text: string): unknown {
