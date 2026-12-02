@@ -1,6 +1,4 @@
 <pt-BR>
-- Barra de status com a cor do FinWell, sem sobrepor a tela.
-- O botão voltar navega pelas telas do app em vez de fechá-lo.
-- Zoom desativado para uma experiência de app nativo.
-- Login com Google pelo Cloudflare Access funcionando dentro do app.
+- Você continua logado ao fechar e abrir o app de novo; o login só é pedido quando a sessão expira.
+- Zoom por pinça bloqueado também na página, como em um app nativo.
 </pt-BR>

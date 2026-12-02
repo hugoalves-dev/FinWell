@@ -9,7 +9,9 @@ import android.webkit.CookieManager;
 import androidx.browser.customtabs.CustomTabsIntent;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import org.json.JSONObject;
 
 /**
  * Cloudflare Access login for the Android shell.
@@ -72,9 +74,25 @@ public class AccessLoginPlugin extends Plugin {
 
         String origin = origin();
         CookieManager cookies = CookieManager.getInstance();
-        cookies.setCookie(origin, "CF_Authorization=" + token + "; Path=/; Secure; HttpOnly; SameSite=Lax");
+        // A cookie without Max-Age is a session cookie and is dropped when Android kills the app, which forced a new
+        // sign-in on every cold start. It lives exactly as long as the Access token itself (its exp claim).
+        long maxAge = secondsUntilExpiry(token);
+        if (maxAge <= 0) return;
+        cookies.setCookie(origin, "CF_Authorization=" + token + "; Path=/; Max-Age=" + maxAge + "; Secure; HttpOnly; SameSite=Lax");
         cookies.flush();
         getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(origin + "/"));
+    }
+
+    /** Seconds until the JWT's exp claim (0 when it is missing, unreadable or already expired). */
+    static long secondsUntilExpiry(String jwt) {
+        try {
+            String payload = jwt.split("\\.")[1];
+            byte[] json = Base64.decode(payload, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+            long exp = new JSONObject(new String(json, StandardCharsets.UTF_8)).optLong("exp", 0);
+            return Math.max(0, exp - System.currentTimeMillis() / 1000);
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private String origin() {
