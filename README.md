@@ -1,0 +1,60 @@
+# FinWell
+
+Gestão financeira pessoal orientada à realidade brasileira: cartões com compras parceladas, faturas e pagamentos; orçamento híbrido (acompanhamento, envelopes ou base zero); projeção de caixa sem confundir previsão com saldo real; ledger de partidas dobradas; importação e conciliação; e uma interface MCP para agentes, que só propõem e aguardam aprovação humana.
+
+Especificação: [docs/finwell-spec.md](docs/finwell-spec.md). Operação: [docs/runbook.md](docs/runbook.md). Formato de exportação: [docs/export-format.md](docs/export-format.md). Decisões: [docs/adr](docs/adr).
+
+## Stack
+
+- **Backend:** ASP.NET Core 10 (Minimal APIs, OpenAPI), EF Core 10 + Npgsql, PostgreSQL 17, MCP via `ModelContextProtocol.AspNetCore` (Streamable HTTP, stateless), OpenTelemetry (OTLP opcional).
+- **Frontend:** React 19 + TypeScript strict + Vite, Tailwind CSS 4, shadcn/ui, Lucide, Motion, Recharts, TanStack Query, React Router, PWA via `vite-plugin-pwa`.
+- **Testes:** xUnit (unidade e integração com Testcontainers/PostgreSQL), Vitest e Playwright.
+
+```
+src/FinWell.Domain          dinheiro em centavos, ledger, calendário de cartão, projeção, recorrências (sem dependências)
+src/FinWell.Application     casos de uso por módulo (contas, cartões, orçamento, reservas, projeção, importação, MCP)
+src/FinWell.Infrastructure  EF Core/PostgreSQL, migrations, jobs, adapter Pluggy
+src/FinWell.Host            REST /api/v1, MCP /mcp, webhooks, SPA estática, autenticação
+web/                        SPA/PWA
+tests/                      unitários, integração (PostgreSQL real), E2E
+deploy/                     Dockerfile, compose, backup/restore, deploy e smoke test
+```
+
+## Rodando localmente
+
+Requisitos: .NET SDK 10, Node 24 e Docker.
+
+```bash
+# 1. PostgreSQL de desenvolvimento
+docker run -d --name finwell-dev-db -e POSTGRES_USER=finwell -e POSTGRES_PASSWORD=finwell-dev \
+  -e POSTGRES_DB=finwell -p 55432:5432 postgres:17-alpine
+
+# 2. Migrations (passo explícito; o app nunca migra sozinho ao iniciar)
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/FinWell.Host -- migrate
+
+# 3. Frontend (gera src/FinWell.Host/wwwroot) e backend em http://localhost:5180
+cd web && npm ci && npm run build && cd ..
+dotnet run --project src/FinWell.Host --launch-profile http
+```
+
+Para desenvolver o frontend com hot reload, rode `npm run dev` em `web/` (porta 5173, com proxy de `/api` e `/mcp` para a 5180).
+
+No ambiente `Development` a autenticação usa uma identidade fixa (`dev@finwell.local`). Esse modo é recusado em `Production`.
+
+## Testes
+
+```bash
+dotnet test tests/FinWell.UnitTests
+dotnet test tests/FinWell.IntegrationTests        # precisa do Docker (Testcontainers)
+cd web && npm run lint && npm run typecheck && npm test
+cd tests/e2e && npm ci && npx playwright install chromium && FINWELL_URL=http://localhost:5180 npx playwright test
+```
+
+## Princípios que o código garante
+
+- Dinheiro em centavos inteiros (`long`), nunca `float`. Datas financeiras em `DateOnly`. Fuso `America/Sao_Paulo`.
+- Todo lançamento reconhecido é um `JournalEntry` balanceado. Ledger e auditoria são somente-inclusão; correções são feitas por estorno.
+- Uma compra parcelada reconhece a dívida integral na confirmação e distribui as parcelas nas faturas, sem mexer no caixa. O pagamento de fatura move caixa para o passivo, sem criar nova despesa.
+- Previsões (recorrências, compras planejadas, cenários) nunca geram lançamentos reais nem entram no "a distribuir real".
+- Mutações financeiras exigem `Idempotency-Key`. Uma chave repetida reenvia a resposta original; com outro conteúdo, retorna 409.
+- Escritas feitas por agentes via MCP viram propostas pendentes, aprovadas só pela interface e com revalidação do estado financeiro.

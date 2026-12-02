@@ -1,0 +1,215 @@
+using FinWell.Application.Abstractions;
+using FinWell.Application.Accounts;
+using FinWell.Application.Audit;
+using FinWell.Application.Cards;
+using FinWell.Application.Common;
+using FinWell.Application.Ledger;
+using FinWell.Application.Model;
+using FinWell.Application.Schedules;
+using FinWell.Application.Transactions;
+using Microsoft.EntityFrameworkCore;
+
+namespace FinWell.Application.Imports;
+
+public enum MatchTargetType { Transaction, Occurrence, Installment }
+
+public enum ReviewAction { Link, Create, Ignore }
+
+public sealed record MatchSuggestionDto(MatchTargetType Type, Guid TargetId, string Description, DateOnly Date, long AmountCents, decimal Score);
+
+/// <summary>Imported descriptions are data only; they are never interpreted as instructions.</summary>
+public sealed record ExternalRecordDto(
+    Guid Id, string Source, Guid AccountId, string AccountName, DateOnly PostedOn, long AmountCents, string Description,
+    ExternalRecordStatus Status, int? InstallmentNumber, int? InstallmentCount, IReadOnlyList<MatchSuggestionDto> Suggestions);
+
+public sealed record ReconciliationDto(IReadOnlyList<ExternalRecordDto> Items, int PendingCount);
+
+public sealed record ReviewItem(
+    Guid RecordId, ReviewAction Action, MatchTargetType? TargetType = null, Guid? TargetId = null,
+    Guid? CategoryId = null, string? Description = null, int? InstallmentCount = null, long? TotalCents = null);
+
+public sealed record ApproveRequest(IReadOnlyList<ReviewItem> Items);
+
+public sealed record ApproveResultDto(int Linked, int Created, int Ignored);
+
+public sealed record BalanceReconciliationRequest(Guid AccountId, DateOnly StatementDate, long StatementBalanceCents);
+
+public sealed record BalanceReconciliationDto(
+    Guid AccountId, DateOnly StatementDate, long StatementBalanceCents, long LedgerBalanceCents, long DifferenceCents,
+    int PendingImportCount, long PendingImportSumCents, bool Matches);
+
+/// <summary>
+/// Human review of imported records: suggestions are heuristics, never proof. Approving links to existing
+/// records (no duplication), creates new ones, or ignores the row. Everything is applied atomically.
+/// </summary>
+public sealed class ReconciliationService(
+    IFinWellDb db, LedgerService ledger, TransactionService transactions, CardService cards, OccurrenceService occurrences, AuditService audit)
+{
+    private const int DateWindowDays = 3;
+
+    public async Task<ReconciliationDto> ListAsync(Guid? accountId, CancellationToken ct = default)
+    {
+        var records = await db.ExternalRecords.AsNoTracking()
+            .Where(r => r.Status == ExternalRecordStatus.PendingReview && (accountId == null || r.AccountId == accountId))
+            .OrderBy(r => r.PostedOn).Take(500).ToListAsync(ct);
+        var accountNames = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var items = new List<ExternalRecordDto>();
+        foreach (var r in records)
+            items.Add(new ExternalRecordDto(r.Id, r.Source, r.AccountId, accountNames.GetValueOrDefault(r.AccountId, "?"), r.PostedOn, r.AmountCents,
+                r.Description, r.Status, r.InstallmentNumber, r.InstallmentCount, await SuggestAsync(r, ct)));
+        return new ReconciliationDto(items, items.Count);
+    }
+
+    private async Task<IReadOnlyList<MatchSuggestionDto>> SuggestAsync(ExternalRecord r, CancellationToken ct)
+    {
+        var windowStart = r.PostedOn.AddDays(-DateWindowDays);
+        var windowEnd = r.PostedOn.AddDays(DateWindowDays);
+        var linked = db.ExternalRecords.Where(x => x.MatchedTransactionId != null).Select(x => x.MatchedTransactionId!.Value);
+        var suggestions = new List<MatchSuggestionDto>();
+
+        var txs = await db.Transactions.AsNoTracking()
+            .Where(t => t.Status == TransactionStatus.Posted && t.AmountCents == r.AmountCents && t.PostedOn >= windowStart && t.PostedOn <= windowEnd
+                        && (t.AccountId == r.AccountId || (t.CounterAccountId == r.AccountId)) && !linked.Contains(t.Id))
+            .Take(5).ToListAsync(ct);
+        suggestions.AddRange(txs.Select(t => new MatchSuggestionDto(MatchTargetType.Transaction, t.Id, t.Description, t.PostedOn, t.AmountCents,
+            Score(r.PostedOn, t.PostedOn, r.Description, t.Description))));
+
+        // Transfers and card payments are seen from the counter account with the opposite sign.
+        var counter = await db.Transactions.AsNoTracking()
+            .Where(t => t.Status == TransactionStatus.Posted && t.CounterAccountId == r.AccountId && t.AmountCents == -r.AmountCents
+                        && t.PostedOn >= windowStart && t.PostedOn <= windowEnd && !linked.Contains(t.Id))
+            .Take(5).ToListAsync(ct);
+        suggestions.AddRange(counter.Select(t => new MatchSuggestionDto(MatchTargetType.Transaction, t.Id, t.Description, t.PostedOn, -t.AmountCents,
+            Score(r.PostedOn, t.PostedOn, r.Description, t.Description))));
+
+        var occ = await (from o in db.Occurrences.AsNoTracking()
+                         join s in db.Schedules.AsNoTracking() on o.ScheduleId equals s.Id
+                         where o.Status == OccurrenceStatus.Expected && s.AccountId == r.AccountId
+                               && o.ExpectedOn >= windowStart.AddDays(-2) && o.ExpectedOn <= windowEnd.AddDays(2)
+                               && (s.Kind == ScheduleKind.Income ? o.AmountCents == r.AmountCents : -o.AmountCents == r.AmountCents)
+                         select new { o.Id, s.Name, o.ExpectedOn, o.AmountCents, s.Kind }).Take(5).ToListAsync(ct);
+        suggestions.AddRange(occ.Select(o => new MatchSuggestionDto(MatchTargetType.Occurrence, o.Id, $"{o.Name} (previsto)", o.ExpectedOn,
+            o.Kind == ScheduleKind.Income ? o.AmountCents : -o.AmountCents, Score(r.PostedOn, o.ExpectedOn, r.Description, o.Name) - 0.05m)));
+
+        if (r.AmountCents < 0)
+        {
+            var inst = await (from i in db.Installments.AsNoTracking()
+                              join p in db.CardPurchases.AsNoTracking() on i.PurchaseId equals p.Id
+                              join c in db.CreditCards.AsNoTracking() on p.CardId equals c.Id
+                              join st in db.Statements.AsNoTracking() on i.StatementId equals st.Id
+                              where c.AccountId == r.AccountId && !i.Cancelled && i.ExternalRecordId == null && i.AmountCents == -r.AmountCents
+                                    && p.Status == PurchaseStatus.Confirmed
+                                    && ((p.PurchasedOn >= windowStart && p.PurchasedOn <= windowEnd) || (r.PostedOn >= st.PeriodStart && r.PostedOn <= st.ClosingDate))
+                              orderby i.Number
+                              select new { i.Id, p.Description, p.PurchasedOn, i.AmountCents, i.Number, p.InstallmentCount }).Take(5).ToListAsync(ct);
+            suggestions.AddRange(inst.Select(i => new MatchSuggestionDto(MatchTargetType.Installment, i.Id,
+                $"{i.Description} ({i.Number}/{i.InstallmentCount})", i.PurchasedOn, -i.AmountCents,
+                Score(r.PostedOn, i.PurchasedOn, r.Description, i.Description) - 0.02m * (i.Number - 1))));
+        }
+        return suggestions.OrderByDescending(s => s.Score).ToList();
+    }
+
+    private static decimal Score(DateOnly a, DateOnly b, string descA, string descB)
+    {
+        var days = Math.Abs(a.DayNumber - b.DayNumber);
+        var score = 0.9m - 0.1m * Math.Min(days, 5);
+        var wordsA = CsvImportService.Normalize(descA).Split(' ').Where(w => w.Length > 2).ToHashSet();
+        var wordsB = CsvImportService.Normalize(descB).Split(' ').Where(w => w.Length > 2).ToHashSet();
+        if (wordsA.Overlaps(wordsB)) score += 0.1m;
+        return Math.Clamp(score, 0, 1);
+    }
+
+    public async Task<ApproveResultDto> ApproveAsync(ApproveRequest req, CancellationToken ct = default)
+    {
+        if (req.Items.Count is 0 or > 500) throw AppException.Invalid("Informe entre 1 e 500 itens.");
+        int linked = 0, created = 0, ignored = 0;
+        foreach (var item in req.Items)
+        {
+            var record = await db.ExternalRecords.FirstOrDefaultAsync(r => r.Id == item.RecordId, ct) ?? throw AppException.NotFound("Registro importado");
+            if (record.Status != ExternalRecordStatus.PendingReview) throw AppException.Conflict($"Registro '{record.Description}' já foi revisado.");
+            switch (item.Action)
+            {
+                case ReviewAction.Ignore:
+                    record.Status = ExternalRecordStatus.Ignored;
+                    ignored++;
+                    break;
+                case ReviewAction.Link:
+                    await LinkAsync(record, item, ct);
+                    linked++;
+                    break;
+                case ReviewAction.Create:
+                    await CreateAsync(record, item, ct);
+                    created++;
+                    break;
+            }
+            audit.Record($"reconciliation.{item.Action.ToString().ToLowerInvariant()}", nameof(ExternalRecord), record.Id, new { item.TargetType, item.TargetId });
+        }
+        await db.SaveChangesAsync(ct);
+        return new ApproveResultDto(linked, created, ignored);
+    }
+
+    private async Task LinkAsync(ExternalRecord record, ReviewItem item, CancellationToken ct)
+    {
+        if (item.TargetId is not { } targetId || item.TargetType is not { } type) throw AppException.Invalid("Informe o registro de destino.");
+        switch (type)
+        {
+            case MatchTargetType.Transaction:
+                var tx = await db.Transactions.FirstOrDefaultAsync(t => t.Id == targetId, ct) ?? throw AppException.NotFound("Movimentação");
+                var sameSide = tx.AccountId == record.AccountId && tx.AmountCents == record.AmountCents;
+                var counterSide = tx.CounterAccountId == record.AccountId && tx.AmountCents == -record.AmountCents;
+                if (!sameSide && !counterSide) throw AppException.Invalid("Valor ou conta não conferem com o registro importado.");
+                if (await db.ExternalRecords.AnyAsync(r => r.MatchedTransactionId == tx.Id && r.AccountId == record.AccountId, ct))
+                    throw AppException.Conflict("Esta movimentação já está conciliada com outro registro.");
+                record.MatchedTransactionId = tx.Id;
+                break;
+            case MatchTargetType.Occurrence:
+                var occurrence = await occurrences.ConfirmAsync(targetId, new ConfirmOccurrenceRequest(Math.Abs(record.AmountCents), record.PostedOn, record.AccountId), ct);
+                record.MatchedTransactionId = occurrence.TransactionId;
+                break;
+            case MatchTargetType.Installment:
+                var installment = await db.Installments.FirstOrDefaultAsync(i => i.Id == targetId, ct) ?? throw AppException.NotFound("Parcela");
+                if (installment.ExternalRecordId is not null) throw AppException.Conflict("Parcela já conciliada.");
+                if (installment.AmountCents != -record.AmountCents) throw AppException.Invalid("Valor da parcela não confere.");
+                installment.ExternalRecordId = record.Id;
+                break;
+        }
+        record.Status = ExternalRecordStatus.Matched;
+    }
+
+    private async Task CreateAsync(ExternalRecord record, ReviewItem item, CancellationToken ct)
+    {
+        var account = await db.Accounts.FirstAsync(a => a.Id == record.AccountId, ct);
+        var description = string.IsNullOrWhiteSpace(item.Description) ? record.Description : item.Description;
+        if (account.Kind == AccountKind.CreditCard)
+        {
+            if (record.AmountCents >= 0) throw AppException.Invalid("Créditos no cartão devem ser conciliados com pagamentos ou estornos existentes.");
+            if (item.CategoryId is not { } categoryId) throw AppException.Invalid("Escolha a categoria da compra.");
+            var card = await db.CreditCards.FirstAsync(c => c.AccountId == account.Id, ct);
+            var count = item.InstallmentCount ?? 1;
+            var total = item.TotalCents ?? -record.AmountCents * count;
+            var purchase = await cards.PurchaseAsync(card.Id, new PurchaseRequest(record.PostedOn, total, count, description, categoryId), EntrySource.Import, ct);
+            var first = purchase.Installments.First();
+            (await db.Installments.FirstAsync(i => i.Id == first.Id, ct)).ExternalRecordId = record.Id;
+            record.MatchedTransactionId = purchase.TransactionId;
+        }
+        else
+        {
+            var tx = await transactions.AddAsync(new CreateTransactionRequest(
+                record.AmountCents >= 0 ? TransactionKind.Income : TransactionKind.Expense, account.Id, Math.Abs(record.AmountCents),
+                record.PostedOn, description, CategoryId: item.CategoryId), EntrySource.Import, ct);
+            record.MatchedTransactionId = tx.Id;
+        }
+        record.Status = ExternalRecordStatus.Created;
+    }
+
+    public async Task<BalanceReconciliationDto> ReconcileBalanceAsync(BalanceReconciliationRequest req, CancellationToken ct = default)
+    {
+        var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == req.AccountId, ct) ?? throw AppException.NotFound("Conta");
+        var ledgerBalance = await ledger.BalanceAsync(account.LedgerAccountId, req.StatementDate, ct);
+        var pending = await db.ExternalRecords.AsNoTracking()
+            .Where(r => r.AccountId == account.Id && r.Status == ExternalRecordStatus.PendingReview && r.PostedOn <= req.StatementDate)
+            .Select(r => r.AmountCents).ToListAsync(ct);
+        var diff = req.StatementBalanceCents - ledgerBalance;
+        return new BalanceReconciliationDto(account.Id, req.StatementDate, req.StatementBalanceCents, ledgerBalance, diff, pending.Count, pending.Sum(), diff == 0);
+    }
+}

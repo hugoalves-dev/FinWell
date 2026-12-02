@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FinWell.Application/FinWell.Application.csproj" />
+    <Project Path="src/FinWell.Domain/FinWell.Domain.csproj" />
+    <Project Path="src/FinWell.Host/FinWell.Host.csproj" />
+    <Project Path="src/FinWell.Infrastructure/FinWell.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FinWell.IntegrationTests/FinWell.IntegrationTests.csproj" />
+    <Project Path="tests/FinWell.UnitTests/FinWell.UnitTests.csproj" />
+  </Folder>
+</Solution>
