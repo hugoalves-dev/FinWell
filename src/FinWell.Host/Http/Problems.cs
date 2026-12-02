@@ -14,6 +14,8 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
         {
             AppException e => (e.Status, e.Code, e.Message),
             DomainException e => (StatusCodes.Status422UnprocessableEntity, "domain", e.Message),
+            DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } } =>
+                (StatusCodes.Status409Conflict, "duplicate", "Registro duplicado ou criado em paralelo. Tente novamente."),
             DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "concurrency", "Os dados foram alterados por outra operação. Recarregue e tente novamente."),
             BadHttpRequestException e => (e.StatusCode, "bad_request", "Requisição inválida."),
             OperationCanceledException when ctx.RequestAborted.IsCancellationRequested => (499, "cancelled", "Requisição cancelada."),

@@ -27,7 +27,9 @@ app.UseAuthorization();
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapOpenApi("/openapi/{documentName}.json").RequireAuthorization();
 
-app.MapGroup("/api/v1").RequireAuthorization().MapCoreEndpoints();
+app.MapGroup("/api/v1").RequireAuthorization()
+    .MapCoreEndpoints()
+    .MapCardEndpoints();
 
 app.Run();
 

@@ -1,5 +1,7 @@
 using FinWell.Application.Accounts;
 using FinWell.Application.Audit;
+using FinWell.Application.Calendar;
+using FinWell.Application.Cards;
 using FinWell.Application.Ledger;
 using FinWell.Application.Reports;
 using FinWell.Application.Transactions;
@@ -19,6 +21,9 @@ public static class DependencyInjection
         services.AddScoped<CategoryService>();
         services.AddScoped<TransactionService>();
         services.AddScoped<ReportService>();
+        services.AddScoped<CalendarService>();
+        services.AddScoped<StatementService>();
+        services.AddScoped<CardService>();
         return services;
     }
 }
