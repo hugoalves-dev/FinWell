@@ -4,11 +4,14 @@ name: FinWell Android
 # Google Play internal testing track (private: only the testers listed in Play Console can install it).
 # The app loads https://finwell.hugojava.dev, so web/API deploys don't need a new APK:
 # it only rebuilds when the Android shell changes, or on demand.
+# Release notes come from web/android/CHANGELOG.xml: edit it with each Android change and they show up in the
+# Play Store "What's new" and in the GitHub Release.
 on:
   push:
     branches: [master]
     paths:
       - "web/android/**"
+      - "!web/android/fastlane/**"
       - "web/capacitor.config.ts"
       - "web/capacitor-shell/**"
       - "web/package.json"
@@ -32,6 +35,8 @@ jobs:
       HAS_PLAY_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare release notes from CHANGELOG.xml
+        run: python3 web/android/scripts/changelog.py web/android/CHANGELOG.xml "$RUNNER_TEMP/changelog"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -84,7 +89,7 @@ jobs:
           gh release create "android-v$FINWELL_VERSION_NAME" "$RUNNER_TEMP/finwell-$FINWELL_VERSION_NAME-arm64-v8a.apk" \
             --target "$GITHUB_SHA" \
             --title "FinWell Android $FINWELL_VERSION_NAME" \
-            --notes "APK assinado (arm64-v8a) gerado com Capacitor. O app abre https://finwell.hugojava.dev e usa o login do Cloudflare Access."
+            --notes-file "$RUNNER_TEMP/changelog/release-notes.md"
       - name: Upload to Google Play (internal testing)
         if: env.HAS_PLAY_ACCOUNT == 'true'
         uses: r0adkll/upload-google-play@v1
@@ -95,3 +100,4 @@ jobs:
           releaseName: ${{ env.FINWELL_VERSION_NAME }}
           track: internal
           status: completed
+          whatsNewDirectory: ${{ runner.temp }}/changelog/whatsnew

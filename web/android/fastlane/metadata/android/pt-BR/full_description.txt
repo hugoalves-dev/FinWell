@@ -1,0 +1,19 @@
+FinWell é um app de finanças pessoais feito para a realidade brasileira: mostra quanto dinheiro você tem de verdade, quanto já está comprometido e o que vem pela frente.
+
+Caixa real e caixa livre
+Veja o saldo de todas as contas, separe o que já está reservado para contas e metas e saiba quanto sobra para gastar sem susto.
+
+Cartões e faturas sem confusão
+Compras parceladas entram na fatura certa conforme o fechamento do cartão. A dívida total aparece na hora, e cada pagamento de fatura reduz a dívida sem virar despesa duplicada.
+
+Planejamento e projeção
+Cadastre salário, contas fixas e assinaturas, inclusive no 5º dia útil, e acompanhe a projeção do caixa dia a dia para enxergar o primeiro aperto antes que ele chegue.
+
+Importação de extratos
+Importe extratos e faturas em CSV ou OFX (com presets para Nubank), sem duplicar lançamentos, e revise tudo em uma fila de conciliação.
+
+Assistente de IA (MCP)
+Conecte seu assistente de IA para consultar a posição financeira, simular compras e importar extratos, sempre com confirmação antes de gravar.
+
+Privado por padrão
+Acesso protegido por login e dados que nunca saem do seu servidor.

@@ -1,0 +1,48 @@
+name: FinWell Play Store listing
+
+# Publishes the Google Play store listing (title, descriptions, icon, feature graphic, screenshots) kept in
+# web/android/fastlane/metadata/android. Runs when those files change, or on demand. App binaries are not touched.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "web/android/fastlane/**"
+      - ".github/workflows/android-listing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-listing
+  cancel-in-progress: false
+
+jobs:
+  listing:
+    name: Upload store listing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Install fastlane
+        run: |
+          gem install fastlane --user-install --no-document
+          echo "$(ruby -e 'print Gem.user_dir')/bin" >> "$GITHUB_PATH"
+      - name: Upload listing to Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play.json"
+          fastlane supply \
+            --package_name dev.hugojava.finwell \
+            --json_key "$RUNNER_TEMP/play.json" \
+            --metadata_path web/android/fastlane/metadata/android \
+            --skip_upload_apk true \
+            --skip_upload_aab true \
+            --skip_upload_changelogs true \
+            --sync_image_upload true
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/play.json"
