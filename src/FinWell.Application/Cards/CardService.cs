@@ -292,8 +292,7 @@ public sealed partial class CardService(
             var statement = await statements.GetOrCreateAsync(card, rules, first.AddMonths(i), ct);
             firstStatement ??= statement;
             var installment = new Installment { PurchaseId = purchase.Id, Number = i + 1, AmountCents = parts[i], StatementId = statement.Id };
-            db.Installments.Add(installment);
-            purchase.Installments.Add(installment);
+            db.Installments.Add(installment); // fixup also adds it to purchase.Installments
         }
 
         var description = purchase.InstallmentCount > 1 ? $"{purchase.Description} ({purchase.InstallmentCount}x)" : purchase.Description;

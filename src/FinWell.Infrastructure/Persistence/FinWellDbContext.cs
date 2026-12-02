@@ -100,6 +100,8 @@ public sealed class FinWellDbContext(DbContextOptions<FinWellDbContext> options,
                 Expression.Property(Expression.Constant(this), nameof(CurrentWorkspaceId)));
             modelBuilder.Entity(type).HasQueryFilter(Expression.Lambda(body, param));
             modelBuilder.Entity(type).HasIndex(nameof(Entity.WorkspaceId));
+            // Ids are generated client-side (UUIDv7); new entities reached through navigations must be inserted.
+            modelBuilder.Entity(type).Property(nameof(Entity.Id)).ValueGeneratedNever();
         }
 
         foreach (var fk in modelBuilder.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()))

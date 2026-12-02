@@ -29,7 +29,8 @@ app.MapOpenApi("/openapi/{documentName}.json").RequireAuthorization();
 
 app.MapGroup("/api/v1").RequireAuthorization()
     .MapCoreEndpoints()
-    .MapCardEndpoints();
+    .MapCardEndpoints()
+    .MapBudgetEndpoints();
 
 app.Run();
 
