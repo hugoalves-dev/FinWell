@@ -1,0 +1,12 @@
+**/bin
+**/obj
+**/node_modules
+web/dist
+src/FinWell.Host/wwwroot
+.git
+.superpowers
+.claude
+tests
+**/*.user
+.env
+deploy/.env

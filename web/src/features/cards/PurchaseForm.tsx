@@ -45,10 +45,7 @@ export function PurchaseForm({ cardId: initialCard, onDone }: PurchaseFormProps)
   );
 
   useEffect(() => {
-    if (!request || !cardId) {
-      setPreview(null);
-      return;
-    }
+    if (!request || !cardId) return;
     const handle = setTimeout(() => {
       setLoading(true);
       api
@@ -63,12 +60,13 @@ export function PurchaseForm({ cardId: initialCard, onDone }: PurchaseFormProps)
     return () => clearTimeout(handle);
   }, [request, cardId]);
 
+  const shown = request ? preview : null;
   const save = useFinanceMutation(
     (_: void, key) => api.post<Purchase>(`/cards/${cardId}/purchases`, request, { idempotencyKey: key }),
     { success: (p) => (p.status === "Planned" ? "Compra planejada salva (não afeta a dívida)." : `Compra registrada em ${p.installmentCount}x.`), onSuccess: onDone },
   );
 
-  const suggested = preview?.suggestedFirstStatementMonth;
+  const suggested = shown?.suggestedFirstStatementMonth;
   return (
     <form
       className="space-y-4"
@@ -102,7 +100,7 @@ export function PurchaseForm({ cardId: initialCard, onDone }: PurchaseFormProps)
         <Input id="pf-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Notebook" maxLength={200} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Primeira fatura" htmlFor="pf-first" hint={preview?.purchaseOnClosingDay ? "Compra no dia do fechamento: confira com o emissor." : undefined}>
+        <Field label="Primeira fatura" htmlFor="pf-first" hint={shown?.purchaseOnClosingDay ? "Compra no dia do fechamento: confira com o emissor." : undefined}>
           <Select value={firstMonth ?? suggested ?? ""} onValueChange={(v) => setFirstMonth(v === suggested ? undefined : v)} disabled={!suggested}>
             <SelectTrigger id="pf-first" className="w-full">
               <SelectValue placeholder="Automática" />
@@ -147,14 +145,14 @@ export function PurchaseForm({ cardId: initialCard, onDone }: PurchaseFormProps)
           {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Calculando" />}
         </div>
         {previewError && <p className="text-sm text-danger">{previewError}</p>}
-        {!preview && !previewError && <p className="text-sm text-muted-foreground">Preencha cartão, valor e categoria para ver cada parcela.</p>}
-        {preview && (
+        {!shown && !previewError && <p className="text-sm text-muted-foreground">Preencha cartão, valor e categoria para ver cada parcela.</p>}
+        {shown && (
           <>
             <ul className="max-h-48 divide-y overflow-y-auto text-sm">
-              {preview.installments.map((i) => (
+              {shown.installments.map((i) => (
                 <li key={i.number} className="flex items-center justify-between py-1.5">
                   <span>
-                    {i.number}/{preview.installments.length} · {formatMonth(i.statementMonth, "short")}
+                    {i.number}/{shown.installments.length} · {formatMonth(i.statementMonth, "short")}
                     <span className="text-muted-foreground"> · vence {formatDate(i.dueDate)}</span>
                   </span>
                   <Money cents={i.amountCents} />
@@ -165,19 +163,19 @@ export function PurchaseForm({ cardId: initialCard, onDone }: PurchaseFormProps)
               <div>
                 <dt className="text-muted-foreground">Dívida</dt>
                 <dd className="font-medium">
-                  {planned ? <span className="text-muted-foreground">sem mudança</span> : <Money cents={preview.debtAfterCents} />}
+                  {planned ? <span className="text-muted-foreground">sem mudança</span> : <Money cents={shown.debtAfterCents} />}
                 </dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Limite estimado</dt>
-                <dd className="font-medium">{planned ? <span className="text-muted-foreground">sem mudança</span> : <Money cents={preview.availableLimitAfterCents} />}</dd>
+                <dd className="font-medium">{planned ? <span className="text-muted-foreground">sem mudança</span> : <Money cents={shown.availableLimitAfterCents} />}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Caixa</dt>
                 <dd className="font-medium">sem mudança</dd>
               </div>
             </dl>
-            {preview.exceedsLimit && !planned && (
+            {shown.exceedsLimit && !planned && (
               <p className="mt-2 flex items-center gap-1.5 text-xs text-warning">
                 <AlertTriangle className="size-3.5" aria-hidden /> Ultrapassa o limite informado do cartão.
               </p>

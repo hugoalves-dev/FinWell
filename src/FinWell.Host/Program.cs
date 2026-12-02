@@ -13,6 +13,21 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
+// Container HEALTHCHECK without curl: `dotnet FinWell.Host.dll healthcheck`.
+if (args is ["healthcheck", ..])
+{
+    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';')[0] ?? "8080";
+    try
+    {
+        return (await http.GetAsync($"http://127.0.0.1:{port}/healthz")).IsSuccessStatusCode ? 0 : 1;
+    }
+    catch (HttpRequestException)
+    {
+        return 1;
+    }
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1_048_576);
@@ -64,7 +79,7 @@ if (args.Contains("migrate"))
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<FinWell.Infrastructure.Persistence.FinWellDbContext>().Database.MigrateAsync();
     Console.WriteLine("Migrations applied.");
-    return;
+    return 0;
 }
 
 app.UseExceptionHandler();
@@ -90,6 +105,7 @@ app.MapWebhookEndpoints();
 app.MapFinWellMcp(app.Configuration);
 app.MapSpaFallback();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 public partial class Program;

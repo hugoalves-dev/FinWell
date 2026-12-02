@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -33,11 +33,12 @@ export function MoneyInput({ value, onChange, id, allowNegative, invalid, ...res
   autoFocus?: boolean;
 }) {
   const [text, setText] = useState(value ? centsToInput(value) : "");
-  useEffect(() => {
-    if (value != null && parseBRL(text) !== value) setText(centsToInput(value));
-    if (value == null && text && parseBRL(text) !== null) setText("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync only when the external value changes
-  }, [value]);
+  const [lastValue, setLastValue] = useState(value);
+  // Sync from outside changes during render (React's recommended alternative to an effect).
+  if (value !== lastValue) {
+    setLastValue(value);
+    if (parseBRL(text) !== value) setText(value == null ? "" : centsToInput(value));
+  }
   return (
     <div className="relative">
       <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">R$</span>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Field, MoneyInput } from "@/components/form-fields";
 import { Money } from "@/components/money";
 import { ResponsiveDialog } from "@/components/responsive-dialog";
@@ -27,9 +27,11 @@ export function ReservationDialog({ open, onOpenChange, initialCategoryId }: { o
   const reservations = useReservations();
   const free = useFreeCash();
 
-  useEffect(() => {
+  const [lastOpen, setLastOpen] = useState(open);
+  if (open !== lastOpen) {
+    setLastOpen(open);
     if (open && initialCategoryId) setTarget(encode({ kind: "Category", targetId: initialCategoryId }));
-  }, [open, initialCategoryId]);
+  }
 
   const save = useFinanceMutation(
     (_: void, key) => {

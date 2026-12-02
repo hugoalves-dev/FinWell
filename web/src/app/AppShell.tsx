@@ -294,6 +294,13 @@ function CommandPalette({ open, onOpenChange, onNewEntry }: { open: boolean; onO
       <CommandInput placeholder="Digite uma tela, ação ou texto de transação…" value={search} onValueChange={setSearch} />
       <CommandList>
         <CommandEmpty>Nada encontrado.</CommandEmpty>
+        <CommandGroup heading="Ir para">
+          {navItems.map((item) => (
+            <CommandItem key={item.to} onSelect={() => go(item.to)}>
+              <item.icon aria-hidden /> {item.label}
+            </CommandItem>
+          ))}
+        </CommandGroup>
         <CommandGroup heading="Ações">
           <CommandItem
             onSelect={() => {
@@ -308,13 +315,6 @@ function CommandPalette({ open, onOpenChange, onNewEntry }: { open: boolean; onO
               <Search aria-hidden /> Buscar “{search.trim()}” nas transações
             </CommandItem>
           )}
-        </CommandGroup>
-        <CommandGroup heading="Ir para">
-          {navItems.map((item) => (
-            <CommandItem key={item.to} onSelect={() => go(item.to)}>
-              <item.icon aria-hidden /> {item.label}
-            </CommandItem>
-          ))}
         </CommandGroup>
       </CommandList>
     </CommandDialog>
