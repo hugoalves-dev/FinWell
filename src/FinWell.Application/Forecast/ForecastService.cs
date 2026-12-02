@@ -77,14 +77,24 @@ public sealed class ForecastService(IFinWellDb db, AccountService accounts, Card
         var to = q.To < from ? from : q.To;
         var cash = await accounts.CashPositionAsync(today, ct);
         var start = q.IncludeRestricted ? cash.RealCashCents : cash.FreeCashCents;
-        var relevant = events.Where(e => e.Date >= from || e.Overdue).ToList();
-        var result = ForecastEngine.Run(start, from, to, relevant,
+        // Always project from today, so events between today and a future "from" are carried into the window.
+        var result = ForecastEngine.Run(start, today, to, events,
             new ForecastOptions(IncludeEstimated: true, q.IncludeHypothetical, q.Conservative));
+        var window = result.Days.Where(d => d.Date >= from).ToList();
+        var windowStart = from == today ? result.StartBalanceCents : result.Days.Single(d => d.Date == from.AddDays(-1)).EndBalanceCents;
+        var lowest = window.MinBy(d => d.EndBalanceCents)!;
+        var firstNegative = windowStart < 0 ? from : window.FirstOrDefault(d => d.EndBalanceCents < 0)?.Date;
+        var months = window.GroupBy(d => YearMonth.From(d.Date)).Select(g =>
+        {
+            var amounts = g.SelectMany(d => d.Events).Select(e => e.AmountCents).ToList();
+            return new ForecastMonthDto(g.Key.ToString(), amounts.Where(a => a >= 0).Sum(), amounts.Where(a => a < 0).Sum(), g.Last().EndBalanceCents);
+        }).ToList();
         return new ForecastDto(
-            from, to, today, result.StartBalanceCents, result.EndBalanceCents, result.LowestBalanceCents, result.LowestBalanceDate,
-            result.FirstNegativeDate,
-            result.Days.Select(d => new ForecastDayDto(d.Date, d.EndBalanceCents, d.Events.Select(ToDto).ToList())).ToList(),
-            result.Months.Select(m => new ForecastMonthDto(m.Month.ToString(), m.InflowCents, m.OutflowCents, m.EndBalanceCents)).ToList(),
+            from, to, today, windowStart, window[^1].EndBalanceCents,
+            Math.Min(lowest.EndBalanceCents, windowStart), lowest.EndBalanceCents <= windowStart ? lowest.Date : from,
+            firstNegative,
+            window.Select(d => new ForecastDayDto(d.Date, d.EndBalanceCents, d.Events.Select(ToDto).ToList())).ToList(),
+            months,
             q.IncludeRestricted ? "all-cash" : "free-cash");
     }
 

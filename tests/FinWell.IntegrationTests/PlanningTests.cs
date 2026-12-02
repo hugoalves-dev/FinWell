@@ -159,6 +159,24 @@ public class PlanningTests(PostgresFixture fx)
     }
 
     [Fact]
+    public async Task ForecastStartingInTheFuture_CarriesEventsBetweenTodayAndStart()
+    {
+        var api = fx.NewUser();
+        var acc = await CreateAccount(api, "Conta", 100000);
+        var rent = await CategoryId(api, "Moradia");
+        await api.PostAsync("/api/v1/schedules", new
+        {
+            name = "Aluguel", kind = "Expense", amountCents = 30000, accountId = acc, categoryId = rent,
+            frequency = "Monthly", interval = 1, startDate = "2026-12-01", dayOfMonth = 10, shift = "None", calendar = "Banking",
+        }, HttpStatusCode.Created);
+        var january = await api.GetAsync("/api/v1/forecast?from=2027-01-01&to=2027-01-31");
+        Assert.Equal("2027-01-01", january.GetProperty("from").GetString());
+        Assert.Equal(70000, january.Cents("startBalanceCents"));
+        Assert.Equal(40000, january.Cents("endBalanceCents"));
+        Assert.Equal(31, january.GetProperty("days").GetArrayLength());
+    }
+
+    [Fact]
     public async Task ScenarioPreview_DoesNotChangeRealData()
     {
         var api = fx.NewUser();

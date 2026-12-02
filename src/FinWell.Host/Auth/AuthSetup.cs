@@ -43,8 +43,9 @@ public static class AuthSetup
 
         if (options.IsDevelopment)
         {
-            if (env.IsProduction())
-                throw new InvalidOperationException("Auth:Mode=Development is not allowed in Production.");
+            // Allowlist, not denylist: a Staging or custom environment must never run with a fixed identity.
+            if (!env.IsDevelopment() && !env.IsEnvironment("Testing"))
+                throw new InvalidOperationException($"Auth:Mode=Development is only allowed in Development or Testing (current: {env.EnvironmentName}).");
             services.AddAuthentication(DevScheme).AddScheme<AuthenticationSchemeOptions, DevAuthHandler>(DevScheme, null);
         }
         else

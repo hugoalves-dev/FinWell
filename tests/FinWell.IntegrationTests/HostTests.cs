@@ -148,18 +148,20 @@ public class HostTests(PostgresFixture fx)
         Assert.All(audit.EnumerateArray(), a => Assert.StartsWith("web:", a.GetProperty("actor").GetString()));
     }
 
-    [Fact]
-    public void DevelopmentAuth_IsRefusedInProduction()
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void DevelopmentAuth_IsRefusedOutsideDevelopmentAndTesting(string environment)
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseEnvironment("Production");
+            b.UseEnvironment(environment);
             b.UseSetting("ConnectionStrings:FinWell", "Host=localhost;Database=x");
             b.UseSetting("Auth:Mode", "Development");
             b.UseSetting("Jobs:Enabled", "false");
         });
         var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
-        Assert.Contains("not allowed in Production", ex.ToString());
+        Assert.Contains("only allowed in Development", ex.ToString());
     }
 
     [Fact]
