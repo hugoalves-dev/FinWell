@@ -22,6 +22,10 @@ public sealed class FinWellFactory(string connectionString, TestClock clock) : W
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        var webRoot = Path.Combine(Path.GetTempPath(), "finwell-test-webroot");
+        Directory.CreateDirectory(webRoot);
+        File.WriteAllText(Path.Combine(webRoot, "index.html"), "<!doctype html><html><head><title>FinWell</title></head><body></body></html>");
+        builder.UseWebRoot(webRoot);
         builder.UseSetting("ConnectionStrings:FinWell", connectionString);
         builder.UseSetting("Auth:Mode", "Development");
         builder.UseSetting("Auth:AllowDevUserHeader", "true");

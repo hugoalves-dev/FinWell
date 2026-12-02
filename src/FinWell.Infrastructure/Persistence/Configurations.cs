@@ -273,7 +273,8 @@ internal sealed class PendingActionConfig : IEntityTypeConfiguration<PendingActi
 {
     public void Configure(EntityTypeBuilder<PendingAction> b)
     {
-        b.Property(x => x.PayloadJson).HasColumnType("jsonb");
+        // Kept as text: the approval re-checks a hash of the exact proposed bytes (jsonb would normalize them).
+        b.Property(x => x.PayloadJson).HasColumnType("text");
         b.Property(x => x.ImpactJson).HasColumnType("jsonb");
         b.Property(x => x.ResultJson).HasColumnType("jsonb");
         b.Property(x => x.Version).IsRowVersion();

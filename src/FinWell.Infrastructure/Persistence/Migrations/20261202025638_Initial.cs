@@ -181,7 +181,7 @@ namespace FinWell.Infrastructure.Persistence.Migrations
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Kind = table.Column<string>(type: "text", nullable: false),
-                    PayloadJson = table.Column<string>(type: "jsonb", nullable: false),
+                    PayloadJson = table.Column<string>(type: "text", nullable: false),
                     PayloadHash = table.Column<string>(type: "text", nullable: false),
                     ImpactJson = table.Column<string>(type: "jsonb", nullable: false),
                     Summary = table.Column<string>(type: "text", nullable: false),

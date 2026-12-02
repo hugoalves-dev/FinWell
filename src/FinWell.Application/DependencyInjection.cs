@@ -6,7 +6,9 @@ using FinWell.Application.Audit;
 using FinWell.Application.Calendar;
 using FinWell.Application.Dashboard;
 using FinWell.Application.Forecast;
+using FinWell.Application.Export;
 using FinWell.Application.Goals;
+using FinWell.Application.PendingActions;
 using FinWell.Application.Imports;
 using FinWell.Application.Loans;
 using FinWell.Application.Schedules;
@@ -48,6 +50,8 @@ public static class DependencyInjection
         services.AddScoped<DashboardService>();
         services.AddScoped<CsvImportService>();
         services.AddScoped<ReconciliationService>();
+        services.AddScoped<PendingActionService>();
+        services.AddScoped<ExportService>();
         return services;
     }
 }

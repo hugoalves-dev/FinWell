@@ -26,7 +26,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Account", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Archived")
@@ -71,7 +70,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("Actor")
@@ -110,7 +108,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.BudgetLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("CategoryId")
@@ -143,7 +140,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.BudgetMonth", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -173,7 +169,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.CardPurchase", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("BudgetCompetence")
@@ -256,7 +251,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Category", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("AllowNegativeRollover")
@@ -315,7 +309,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.CreditCard", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AccountId")
@@ -383,7 +376,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.ExternalConnection", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("AccountMapJson")
@@ -428,7 +420,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.ExternalRecord", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AccountId")
@@ -498,7 +489,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Goal", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Archived")
@@ -543,7 +533,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Holiday", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("AppliesToBanking")
@@ -578,7 +567,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.IdempotencyRecord", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -618,7 +606,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.ImportBatch", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AccountId")
@@ -710,7 +697,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Installment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
@@ -779,7 +765,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.JournalEntry", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("Actor")
@@ -821,7 +806,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.LedgerAccount", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -856,7 +840,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Loan", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AccountId")
@@ -903,7 +886,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.LoanInstallment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
@@ -952,7 +934,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Occurrence", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
@@ -1002,7 +983,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.PendingAction", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -1034,7 +1014,7 @@ namespace FinWell.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PayloadJson")
                         .IsRequired()
-                        .HasColumnType("jsonb");
+                        .HasColumnType("text");
 
                     b.Property<string>("ProposedBy")
                         .IsRequired()
@@ -1073,7 +1053,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Posting", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
@@ -1110,7 +1089,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.ReservationBucket", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -1150,7 +1128,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.ReservationMovement", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
@@ -1199,7 +1176,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Scenario", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -1226,7 +1202,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Schedule", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AccountId")
@@ -1310,7 +1285,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Statement", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("CardId")
@@ -1355,7 +1329,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.StatementAdjustment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
@@ -1397,7 +1370,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.StatementPayment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
@@ -1435,7 +1407,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.Transaction", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AccountId")
@@ -1519,7 +1490,6 @@ namespace FinWell.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("FinWell.Application.Model.TransactionSplit", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<long>("AmountCents")
