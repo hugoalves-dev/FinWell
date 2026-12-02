@@ -49,7 +49,14 @@ export default function ReconciliationPage() {
   );
 }
 
-type Decision = { action: "Link" | "Create" | "Ignore"; targetId?: string; targetType?: string; categoryId?: string; statementId?: string };
+type Decision = {
+  action: "Link" | "Create" | "Ignore";
+  targetId?: string;
+  targetType?: string;
+  categoryId?: string;
+  statementId?: string;
+  transferAccountId?: string;
+};
 
 function ReviewList({ items }: { items: ExternalRecord[] }) {
   const categories = useCategories();
@@ -124,23 +131,40 @@ function ReviewList({ items }: { items: ExternalRecord[] }) {
             )}
             {d.action === "Create" && (
               <div className="flex flex-wrap gap-2">
-                {!d.statementId && (
+                {!d.statementId && !d.transferAccountId && (
                   <div className="w-64">
                     <CategorySelect categories={categories.data} value={d.categoryId} onChange={(id) => set(r.id, { ...d, categoryId: id })} kind={r.amountCents >= 0 ? "Income" : "Expense"} />
                   </div>
                 )}
-                {r.amountCents < 0 && !cardAccountIds.has(r.accountId) && payable.length > 0 && (
-                  <Select value={d.statementId ?? "none"} onValueChange={(v) => set(r.id, { ...d, statementId: v === "none" ? undefined : v })}>
-                    <SelectTrigger className="w-72" aria-label="Pagamento de fatura">
+                {!cardAccountIds.has(r.accountId) && (
+                  <Select
+                    value={d.statementId ? `st:${d.statementId}` : d.transferAccountId ? `tr:${d.transferAccountId}` : "plain"}
+                    onValueChange={(v) =>
+                      set(r.id, {
+                        ...d,
+                        statementId: v.startsWith("st:") ? v.slice(3) : undefined,
+                        transferAccountId: v.startsWith("tr:") ? v.slice(3) : undefined,
+                      })
+                    }
+                  >
+                    <SelectTrigger className="w-72" aria-label="Tipo do lançamento">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Despesa comum</SelectItem>
-                      {payable.map((st) => (
-                        <SelectItem key={st.id} value={st.id}>
-                          Pagamento da fatura {formatMonth(st.month, "short")}
-                        </SelectItem>
-                      ))}
+                      <SelectItem value="plain">{r.amountCents < 0 ? "Despesa comum" : "Receita comum"}</SelectItem>
+                      {r.amountCents < 0 &&
+                        payable.map((st) => (
+                          <SelectItem key={st.id} value={`st:${st.id}`}>
+                            Pagamento da fatura {formatMonth(st.month, "short")}
+                          </SelectItem>
+                        ))}
+                      {(accounts.data ?? [])
+                        .filter((a) => a.id !== r.accountId && a.kind !== "CreditCard" && !a.archived)
+                        .map((a) => (
+                          <SelectItem key={a.id} value={`tr:${a.id}`}>
+                            {r.amountCents < 0 ? `Transferência para ${a.name}` : `Transferência de ${a.name}`}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 )}

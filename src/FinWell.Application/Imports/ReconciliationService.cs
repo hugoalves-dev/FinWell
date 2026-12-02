@@ -25,12 +25,15 @@ public sealed record ExternalRecordDto(
 public sealed record ReconciliationDto(IReadOnlyList<ExternalRecordDto> Items, int PendingCount);
 
 /// <summary>
-/// Create on a cash outflow with StatementId records a bill payment (no new expense). Create on a card record uses the
-/// bill month of the imported file; an installment k/m creates the remaining installments k..m as one purchase.
+/// Create on a cash outflow with StatementId records a bill payment (no new expense). Create with TransferAccountId records
+/// a transfer between own accounts (Pix between own accounts, investments such as RDB): an outflow goes to that account, an
+/// inflow comes from it, with no income or expense. Create on a card record uses the bill month of the imported file; an
+/// installment k/m creates the remaining installments k..m as one purchase.
 /// </summary>
 public sealed record ReviewItem(
     Guid RecordId, ReviewAction Action, MatchTargetType? TargetType = null, Guid? TargetId = null,
-    Guid? CategoryId = null, string? Description = null, int? InstallmentCount = null, long? TotalCents = null, Guid? StatementId = null);
+    Guid? CategoryId = null, string? Description = null, int? InstallmentCount = null, long? TotalCents = null, Guid? StatementId = null,
+    Guid? TransferAccountId = null);
 
 public sealed record ApproveRequest(IReadOnlyList<ReviewItem> Items);
 
@@ -69,7 +72,8 @@ public sealed class ReconciliationService(
     {
         var windowStart = r.PostedOn.AddDays(-DateWindowDays);
         var windowEnd = r.PostedOn.AddDays(DateWindowDays);
-        var linked = db.ExternalRecords.Where(x => x.MatchedTransactionId != null).Select(x => x.MatchedTransactionId!.Value);
+        // A transfer is seen from both accounts, so it is only "taken" for records of this same account.
+        var linked = db.ExternalRecords.Where(x => x.MatchedTransactionId != null && x.AccountId == r.AccountId).Select(x => x.MatchedTransactionId!.Value);
         var suggestions = new List<MatchSuggestionDto>();
 
         var txs = await db.Transactions.AsNoTracking()
@@ -209,6 +213,15 @@ public sealed class ReconciliationService(
             var first = purchase.Installments.First();
             (await db.Installments.FirstAsync(i => i.Id == first.Id, ct)).ExternalRecordId = record.Id;
             record.MatchedTransactionId = purchase.TransactionId;
+        }
+        else if (item.TransferAccountId is { } otherAccountId)
+        {
+            if (record.AmountCents == 0) throw AppException.Invalid("Transferência precisa de valor.");
+            var outflow = record.AmountCents < 0;
+            var transfer = await transactions.TransferAsync(new TransferRequest(
+                outflow ? account.Id : otherAccountId, outflow ? otherAccountId : account.Id, Math.Abs(record.AmountCents), record.PostedOn,
+                string.IsNullOrWhiteSpace(item.Description) ? null : description), EntrySource.Import, ct);
+            record.MatchedTransactionId = transfer.Id;
         }
         else if (item.StatementId is { } statementId)
         {

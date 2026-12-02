@@ -20,6 +20,22 @@ tests/                      unitários, integração (PostgreSQL real), E2E
 deploy/                     Dockerfile, compose, backup/restore, deploy e smoke test
 ```
 
+## Manual rápido: o menu lateral
+
+No celular, as cinco primeiras opções ficam na barra inferior e o resto em **Mais**. A busca (Ctrl K) leva a qualquer tela, o olho oculta os valores e o botão **+** registra uma movimentação de qualquer lugar.
+
+| Menu | Para que serve | O que dá para fazer |
+| --- | --- | --- |
+| **Visão geral** | Responder "quanto dinheiro eu tenho de verdade e o que vem aí". | Ver **caixa real** (soma das contas), **caixa livre de reservas** (o que sobra depois de envelopes, metas e faturas reservadas, sem contar benefícios restritos como VR), dívida dos cartões, próxima fatura, patrimônio rastreado e alertas (fatura sem cobertura, primeiro dia em que o caixa projetado fica negativo). |
+| **Transações** | O extrato contabilizado de tudo que já aconteceu. | Lançar receita, despesa ou transferência entre contas próprias; filtrar por conta, categoria e período; ver a origem de cada lançamento (manual, importação, assistente MCP). Nada é apagado: corrigir é **estornar**, e o histórico fica rastreável. |
+| **Planejamento** | Decidir o mês sem misturar previsão com dinheiro real. | **Orçamento**: distribuir o dinheiro real entre categorias (envelopes) e acompanhar planejado × realizado. **Projeção**: saldo dia a dia com salário, contas fixas e faturas previstas. **Cenários**: simular uma compra ou despesa e ver o impacto antes de fazer. |
+| **Cartões** | Controlar cartões e faturas como o banco faz. | Cadastrar cartões (fechamento, vencimento e limite, sem número completo), registrar compras à vista ou parceladas (a dívida total entra na hora e cada parcela vai para a sua fatura), abrir a fatura do mês, pagar total, parcial ou antecipado (pagamento reduz caixa e dívida, sem virar nova despesa) e comparar o limite estimado com o informado pelo banco. |
+| **Contas** | Onde o dinheiro está. | Criar contas corrente, poupança, carteira, benefício (VR/VA) e outros ativos; ver o saldo de cada uma. O saldo não é editável: se não bater com o banco, use um **ajuste** rastreável. |
+| **Calendário** | Enxergar o mês por data. | Ver entradas e vencimentos dia a dia. Itens **previstos** têm borda tracejada (recorrências, parcelas futuras) e os **confirmados** ficam sólidos; daqui dá para confirmar ou pular uma ocorrência. |
+| **Metas** | Guardar dinheiro para um objetivo. | Criar metas (reserva de emergência, manutenção, compra) com valor e data alvo, planejar um aporte mensal e **reservar** dinheiro real para elas. Reservar não mexe no saldo do banco, só tira o valor do caixa livre. |
+| **Conciliação** | Trazer extratos do banco sem bagunçar os saldos. | **Importar** CSV ou OFX (presets Nubank conta e fatura; fatura exige o mês). Linhas repetidas são detectadas e nunca entram duas vezes. Na **revisão**, cada registro é *vinculado* a algo que já existe (lançamento, parcela, previsão), *criado* (despesa, receita, pagamento de fatura ou **transferência entre suas contas**, como Pix entre contas e aplicação/resgate de RDB) ou *ignorado*. Importar nunca altera saldo sozinho. |
+| **Configurações** | Ajustar o sistema. | **Categorias** (e regras de orçamento), **Recorrências** (salário no 5º dia útil, aluguel, assinaturas), **Financiamentos**, **Calendário** (feriados que afetam dias úteis), **Integrações e dados** (conexão do assistente de IA via MCP, exportação dos seus dados em JSON e CSV). |
+
 ## Rodando localmente
 
 Requisitos: .NET SDK 10, Node 24 e Docker.
