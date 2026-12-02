@@ -4,6 +4,7 @@ using FinWell.Application;
 using FinWell.Host.Auth;
 using FinWell.Host.Endpoints;
 using FinWell.Host.Http;
+using FinWell.Host.Mcp;
 using FinWell.Infrastructure;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
@@ -18,6 +19,7 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1_048_576);
 builder.Services.AddFinWellInfrastructure(builder.Configuration);
 builder.Services.AddFinWellApplication();
 builder.Services.AddFinWellAuth(builder.Configuration, builder.Environment);
+builder.Services.AddFinWellMcp(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -75,6 +77,7 @@ app.MapGroup("/api/v1").RequireAuthorization()
     .MapImportEndpoints()
     .MapSystemEndpoints();
 app.MapWebhookEndpoints();
+app.MapFinWellMcp(app.Configuration);
 app.MapSpaFallback();
 
 app.Run();
