@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using System.Text.Json.Serialization;
 using FinWell.Application;
 using FinWell.Host.Auth;
@@ -14,6 +15,13 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("webhooks", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+});
 
 var app = builder.Build();
 
@@ -23,6 +31,7 @@ app.UseRequestBuffering();
 app.UseAuthentication();
 app.UseWorkspaceResolution();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapOpenApi("/openapi/{documentName}.json").RequireAuthorization();
@@ -31,7 +40,9 @@ app.MapGroup("/api/v1").RequireAuthorization()
     .MapCoreEndpoints()
     .MapCardEndpoints()
     .MapBudgetEndpoints()
-    .MapPlanningEndpoints();
+    .MapPlanningEndpoints()
+    .MapImportEndpoints();
+app.MapWebhookEndpoints();
 
 app.Run();
 

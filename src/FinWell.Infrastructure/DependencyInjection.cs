@@ -1,4 +1,5 @@
 using FinWell.Application.Abstractions;
+using FinWell.Infrastructure.Integrations.Pluggy;
 using FinWell.Infrastructure.Jobs;
 using FinWell.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,11 @@ public static class DependencyInjection
         services.AddDbContext<FinWellDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<IFinWellDb>(sp => sp.GetRequiredService<FinWellDbContext>());
         services.AddScoped<IWorkspaceJob, OccurrenceGenerationJob>();
+        var pluggy = configuration.GetSection("Pluggy").Get<PluggyOptions>() ?? new PluggyOptions();
+        services.AddSingleton(pluggy);
+        services.AddHttpClient<IPluggyClient, PluggyClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddScoped<IntegrationService>();
+        services.AddScoped<IGlobalJob, PluggyInboxProcessor>();
         services.AddSingleton<JobRunner>();
         services.AddHostedService(sp => sp.GetRequiredService<JobRunner>());
         return services;

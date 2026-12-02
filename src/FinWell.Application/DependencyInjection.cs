@@ -7,6 +7,7 @@ using FinWell.Application.Calendar;
 using FinWell.Application.Dashboard;
 using FinWell.Application.Forecast;
 using FinWell.Application.Goals;
+using FinWell.Application.Imports;
 using FinWell.Application.Loans;
 using FinWell.Application.Schedules;
 using FinWell.Application.Cards;
@@ -45,6 +46,8 @@ public static class DependencyInjection
         services.AddScoped<ForecastService>();
         services.AddScoped<IAlertSource, ForecastAlertSource>();
         services.AddScoped<DashboardService>();
+        services.AddScoped<CsvImportService>();
+        services.AddScoped<ReconciliationService>();
         return services;
     }
 }
