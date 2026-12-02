@@ -14,6 +14,10 @@ const config: CapacitorConfig = {
     allowNavigation: ["finwell.hugojava.dev"],
     errorPath: "index.html",
   },
+  plugins: {
+    // MainActivity reserves the status bar itself (colored bar); the bottom inset is left to the page's CSS.
+    SystemBars: { insetsHandling: "disable" },
+  },
   android: {
     allowMixedContent: false,
     webContentsDebuggingEnabled: false,
