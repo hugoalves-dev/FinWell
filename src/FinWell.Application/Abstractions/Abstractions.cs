@@ -47,6 +47,9 @@ public interface IFinWellDb
     Task<IDbContextTransaction?> BeginTransactionIfNoneAsync(CancellationToken ct = default);
 
     bool IsUniqueViolation(Exception exception);
+
+    /// <summary>Discards tracked changes after a failed save.</summary>
+    void ClearChanges();
 }
 
 public enum Channel { Web, Mcp, Job, System }

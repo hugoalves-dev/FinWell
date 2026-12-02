@@ -54,6 +54,8 @@ public sealed class FinWellDbContext(DbContextOptions<FinWellDbContext> options,
         exception is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
             or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
+    public void ClearChanges() => ChangeTracker.Clear();
+
     async Task<int> IFinWellDb.SaveChangesAsync(CancellationToken ct) => await SaveChangesAsync(ct);
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
