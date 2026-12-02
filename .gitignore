@@ -1,0 +1,15 @@
+bin/
+obj/
+node_modules/
+dist/
+coverage/
+.vs/
+.vscode/
+.idea/
+*.user
+.superpowers/
+src/FinWell.Host/wwwroot/
+test-results/
+playwright-report/
+.env
+*.local
