@@ -10,6 +10,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api";
 import "./index.css";
 
+// Allow another stale-chunk reload only after this build has run fine for a while (prevents reload loops).
+setTimeout(() => sessionStorage.removeItem("finwell.chunk-reload"), 10_000);
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

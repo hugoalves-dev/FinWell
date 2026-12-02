@@ -9,7 +9,8 @@ namespace FinWell.Host.Endpoints;
 
 public static class SystemEndpoints
 {
-    private static readonly string[] ReservedPrefixes = ["/api", "/mcp", "/webhooks", "/healthz", "/openapi"];
+    // Cloudflare Access (/cdn-cgi) and OAuth/MCP discovery (/.well-known) must never be answered by the SPA shell.
+    private static readonly string[] ReservedPrefixes = ["/api", "/mcp", "/webhooks", "/healthz", "/openapi", "/cdn-cgi", "/.well-known"];
 
     public static RouteGroupBuilder MapSystemEndpoints(this RouteGroupBuilder api)
     {

@@ -13,8 +13,19 @@ function page(load: () => Promise<{ default: ComponentType }>) {
   );
 }
 
+/** After a deploy, an open tab may request a chunk that no longer exists: reload once to get the new build. */
+function reloadOnStaleChunk(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!/dynamically imported module|Importing a module script failed|Failed to fetch dynamically/i.test(message)) return false;
+  if (sessionStorage.getItem("finwell.chunk-reload")) return false;
+  sessionStorage.setItem("finwell.chunk-reload", "1");
+  window.location.reload();
+  return true;
+}
+
 function RouteError() {
   const error = useRouteError();
+  if (reloadOnStaleChunk(error)) return null;
   return (
     <div className="mx-auto mt-20 max-w-md text-center">
       <h1 className="text-xl font-semibold">Algo deu errado</h1>

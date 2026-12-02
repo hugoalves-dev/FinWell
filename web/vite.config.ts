@@ -35,9 +35,15 @@ export default defineConfig({
         // Only the static shell is precached. Financial data is never cached by the service worker.
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api/, /^\/mcp/, /^\/webhooks/, /^\/healthz/, /^\/openapi/],
+        // Cloudflare Access (/cdn-cgi/access/*) and OAuth/MCP discovery (/.well-known/*) must always reach
+        // the network: serving the SPA shell there breaks the Access login redirect.
+        navigateFallbackDenylist: [/^\/api\//, /^\/mcp/, /^\/webhooks\//, /^\/healthz/, /^\/openapi\//, /^\/cdn-cgi\//, /^\/\.well-known\//],
         runtimeCaching: [],
         cleanupOutdatedCaches: true,
+        // A fixed service worker takes over existing installations right away (no stuck old worker);
+        // the in-app banner still lets the user choose when to reload the page itself.
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
   ],

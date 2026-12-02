@@ -29,6 +29,26 @@ public class HostTests(PostgresFixture fx)
         Assert.NotEqual("text/html", mcp.Content.Headers.ContentType?.MediaType);
     }
 
+    [Theory]
+    [InlineData("/cdn-cgi/access/authorized?token=x")]
+    [InlineData("/cdn-cgi/access/login/finwell.example.dev")]
+    [InlineData("/.well-known/oauth-protected-resource")]
+    [InlineData("/.well-known/oauth-authorization-server")]
+    public async Task AccessAndOAuthPaths_NeverFallBackToSpa(string path)
+    {
+        var res = await fx.Factory.CreateClient().GetAsync(path);
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+        Assert.NotEqual("text/html", res.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-store", res.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task ServiceWorkerScript_IsRevalidated()
+    {
+        var res = await fx.Factory.CreateClient().GetAsync("/planejamento");
+        Assert.Contains("no-cache", res.Headers.CacheControl?.ToString());
+    }
+
     [Fact]
     public async Task SpaRoutes_ServeIndexHtml()
     {
@@ -186,7 +206,7 @@ public class HostTests(PostgresFixture fx)
         {
             b.UseSetting("Auth:Mode", "CloudflareAccess");
             b.UseSetting("Auth:TeamDomain", "finwell-test.cloudflareaccess.com");
-            b.UseSetting("Auth:Audiences:0", "test-aud");
+            b.UseSetting("Auth:Audiences:0", new string('a', 64));
             b.UseSetting("Auth:OwnerEmail", "owner@finwell.test");
         });
         var res = await factory.CreateClient().GetAsync("/api/v1/accounts");

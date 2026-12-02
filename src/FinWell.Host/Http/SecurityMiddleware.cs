@@ -2,7 +2,7 @@ namespace FinWell.Host.Http;
 
 public static class SecurityMiddleware
 {
-    private static readonly string[] PrivatePrefixes = ["/api", "/mcp"];
+    private static readonly string[] PrivatePrefixes = ["/api", "/mcp", "/cdn-cgi", "/.well-known"];
 
     /// <summary>Security headers, no-store for private data, and CSRF defence for state-changing calls.</summary>
     public static IApplicationBuilder UseFinWellSecurity(this IApplicationBuilder app)
