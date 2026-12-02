@@ -4,6 +4,11 @@ using FinWell.Application.Budget;
 using FinWell.Application.Reservations;
 using FinWell.Application.Audit;
 using FinWell.Application.Calendar;
+using FinWell.Application.Dashboard;
+using FinWell.Application.Forecast;
+using FinWell.Application.Goals;
+using FinWell.Application.Loans;
+using FinWell.Application.Schedules;
 using FinWell.Application.Cards;
 using FinWell.Application.Ledger;
 using FinWell.Application.Reports;
@@ -33,6 +38,13 @@ public static class DependencyInjection
         services.AddScoped<IExpenseRecordedHandler>(sp => sp.GetRequiredService<ReservationEventHandlers>());
         services.AddScoped<BudgetService>();
         services.AddScoped<AlertService>();
+        services.AddScoped<ScheduleService>();
+        services.AddScoped<OccurrenceService>();
+        services.AddScoped<LoanService>();
+        services.AddScoped<GoalService>();
+        services.AddScoped<ForecastService>();
+        services.AddScoped<IAlertSource, ForecastAlertSource>();
+        services.AddScoped<DashboardService>();
         return services;
     }
 }

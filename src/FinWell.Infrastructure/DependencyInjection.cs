@@ -1,4 +1,5 @@
 using FinWell.Application.Abstractions;
+using FinWell.Infrastructure.Jobs;
 using FinWell.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -18,6 +19,9 @@ public static class DependencyInjection
         services.AddSingleton<IClock>(new SystemClock(configuration["FinWell:TimeZone"] ?? "America/Sao_Paulo"));
         services.AddDbContext<FinWellDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<IFinWellDb>(sp => sp.GetRequiredService<FinWellDbContext>());
+        services.AddScoped<IWorkspaceJob, OccurrenceGenerationJob>();
+        services.AddSingleton<JobRunner>();
+        services.AddHostedService(sp => sp.GetRequiredService<JobRunner>());
         return services;
     }
 }
