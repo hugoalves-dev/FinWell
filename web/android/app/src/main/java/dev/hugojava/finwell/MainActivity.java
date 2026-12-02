@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.WebSettings;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -21,6 +22,18 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         reserveStatusBar();
         disableZoom();
+        backNavigatesHistory();
+    }
+
+    /** Back goes to the previous page of the app; only on the first page does it leave (keeping the app in memory). */
+    private void backNavigatesHistory() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge().getWebView().canGoBack()) getBridge().getWebView().goBack();
+                else moveTaskToBack(true);
+            }
+        });
     }
 
     /**

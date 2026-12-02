@@ -14,7 +14,7 @@ public sealed record AllocationPreviewDto(DateOnly AsOf, long FreeCashBeforeCent
 [McpServerToolType]
 public sealed class SimulationTools
 {
-    [McpServerTool(Name = "preview_card_purchase", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = "preview_card_purchase", Title = "Simular compra no cartão", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Simula uma compra no cartão: parcelas por fatura, vencimentos, dívida e limite antes/depois. Não grava nada.")]
     public static Task<PurchasePreviewDto> PreviewCardPurchase(CardService cards,
         [Description("Id do cartão")] Guid cardId,
@@ -27,7 +27,7 @@ public sealed class SimulationTools
         CancellationToken ct = default) =>
         cards.PreviewAsync(cardId, new PurchaseRequest(purchasedOn, totalCents, installmentCount, description, categoryId, FirstStatementMonth: firstStatementMonth), ct);
 
-    [McpServerTool(Name = "simulate_cashflow", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = "simulate_cashflow", Title = "Simular fluxo de caixa", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Cenário hipotético isolado: adiciona/remove eventos e compara com o cenário base. Não altera dados reais.")]
     public static Task<ScenarioPreviewDto> SimulateCashflow(ForecastService forecast,
         [Description("Início yyyy-MM-dd")] DateOnly from,
@@ -38,7 +38,7 @@ public sealed class SimulationTools
         CancellationToken ct = default) =>
         forecast.PreviewScenarioAsync(new ScenarioPreviewRequest(from, to, addEvents, removeSourceIds, conservative), ct);
 
-    [McpServerTool(Name = "preview_budget_allocation", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [McpServerTool(Name = "preview_budget_allocation", Title = "Simular reserva no orçamento", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Mostra o efeito de reservar dinheiro para uma categoria, meta ou fatura no caixa livre. Não grava nada.")]
     public static async Task<AllocationPreviewDto> PreviewBudgetAllocation(ReservationService reservations, IClock clock,
         [Description("Category, Goal ou Statement")] BucketKind kind,
