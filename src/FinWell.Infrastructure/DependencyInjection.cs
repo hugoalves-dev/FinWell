@@ -21,7 +21,6 @@ public static class DependencyInjection
         services.AddDbContext<FinWellDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<IFinWellDb>(sp => sp.GetRequiredService<FinWellDbContext>());
         services.AddScoped<IWorkspaceJob, OccurrenceGenerationJob>();
-        services.AddScoped<IWorkspaceJob, PendingActionExpiryJob>();
         var pluggy = configuration.GetSection("Pluggy").Get<PluggyOptions>() ?? new PluggyOptions();
         services.AddSingleton(pluggy);
         services.AddHttpClient<IPluggyClient, PluggyClient>(c => c.Timeout = TimeSpan.FromSeconds(30));

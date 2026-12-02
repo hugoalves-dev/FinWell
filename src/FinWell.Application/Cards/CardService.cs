@@ -126,11 +126,12 @@ public sealed partial class CardService(
             debt, after, card.LimitCents - debt, card.LimitCents - after, 0, after > card.LimitCents);
     }
 
-    public async Task<PurchaseDto> PurchaseAsync(Guid cardId, PurchaseRequest req, EntrySource source = EntrySource.Manual, CancellationToken ct = default)
+    /// <param name="trustFirstStatement">Imports know the bill a line came from, so the first statement is not range-checked.</param>
+    public async Task<PurchaseDto> PurchaseAsync(Guid cardId, PurchaseRequest req, EntrySource source = EntrySource.Manual, CancellationToken ct = default, bool trustFirstStatement = false)
     {
         var card = await RequireAsync(cardId, ct);
         if (card.Status != CardStatus.Active) throw AppException.Invalid("Cartão não está ativo.");
-        var (_, first, suggested) = await PlanAsync(card, req, ct);
+        var (_, first, suggested) = await PlanAsync(card, req, ct, trustFirstStatement);
         var category = await db.Categories.FirstOrDefaultAsync(c => c.Id == req.CategoryId, ct) ?? throw AppException.NotFound("Categoria");
         if (category.Kind != CategoryKind.Expense) throw AppException.Invalid("Use uma categoria de despesa.");
 
@@ -319,7 +320,7 @@ public sealed partial class CardService(
         foreach (var h in handlers) await h.OnPurchaseConfirmedAsync(purchase, firstStatement!, ct);
     }
 
-    private async Task<(CardCycleRules Rules, YearMonth First, YearMonth Suggested)> PlanAsync(CreditCard card, PurchaseRequest req, CancellationToken ct)
+    private async Task<(CardCycleRules Rules, YearMonth First, YearMonth Suggested)> PlanAsync(CreditCard card, PurchaseRequest req, CancellationToken ct, bool trustFirstStatement = false)
     {
         Guard.Positive(req.TotalCents, "Valor");
         if (req.InstallmentCount is < 1 or > 72) throw AppException.Invalid("Parcelas devem estar entre 1 e 72.");
@@ -329,7 +330,7 @@ public sealed partial class CardService(
         if (req.FirstStatementMonth is not null)
         {
             if (!YearMonth.TryParse(req.FirstStatementMonth, out first)) throw AppException.Invalid("Fatura inicial inválida (use yyyy-MM).");
-            if (first < suggested.AddMonths(-1) || first > suggested.AddMonths(2))
+            if (!trustFirstStatement && (first < suggested.AddMonths(-1) || first > suggested.AddMonths(2)))
                 throw AppException.Invalid($"Fatura inicial deve ficar entre {suggested.AddMonths(-1)} e {suggested.AddMonths(2)}.");
         }
         return (rules, first, suggested);

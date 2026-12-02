@@ -57,7 +57,6 @@ Depois de configurar o Cloudflare Access, edite no `.env` `CF_ACCESS_TEAM_DOMAIN
 | 401 em tudo | Confira `Auth__TeamDomain` e `Auth__Audiences__0` (AUD da aplicação Access) e o relógio do servidor. |
 | 403 "Cliente não identificado (CSRF)" | Requisições mutáveis precisam do header `X-FinWell-Client`; o SPA envia automaticamente. |
 | 409 em operação financeira | Chave de idempotência reutilizada com outro conteúdo, ou estado alterado em paralelo: recarregue. |
-| Proposta MCP "Desatualizada" | A posição financeira mudou desde a proposta; peça ao agente para propor de novo. |
 | Webhook Pluggy 401 | Header `X-FinWell-Webhook-Secret` (ou `Pluggy__WebhookHeader`) não confere com `Pluggy__WebhookSecret`. |
 | Mensagens presas na inbox | Veja `LastError`/`Attempts` em `InboxMessages`; mensagens com `DeadLetter` exigem reprocessamento manual (zere `DeadLetter`, `Attempts` e `LockedUntil`). |
 

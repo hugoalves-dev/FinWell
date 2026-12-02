@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api, ApiError, qs } from "./api";
 import type {
   Account, BudgetMonth, Bucket, Card, CashPosition, Category, Dashboard, ExternalRecord, Forecast, FreeCash, Goal, Holiday,
-  Integrations, Loan, Occurrence, Page, PendingAction, Schedule, StatementDetail, StatementSummary, Transaction, Purchase,
+  Integrations, Loan, Occurrence, Page, Schedule, StatementDetail, StatementSummary, Transaction, Purchase,
 } from "./types";
 
 /** Financial data stays in memory only (no persistence) and is refetched on focus. */
@@ -29,7 +29,6 @@ export const keys = {
   goals: () => [...keys.all, "goals"] as const,
   loans: () => [...keys.all, "loans"] as const,
   reconciliation: () => [...keys.all, "reconciliation"] as const,
-  pendingActions: (status?: string) => [...keys.all, "pending-actions", status ?? "all"] as const,
   holidays: (year: number) => [...keys.all, "holidays", year] as const,
   integrations: () => [...keys.all, "integrations"] as const,
 };
@@ -60,8 +59,6 @@ export const useGoals = () => useQuery({ queryKey: keys.goals(), queryFn: () => 
 export const useLoans = () => useQuery({ queryKey: keys.loans(), queryFn: () => api.get<Loan[]>("/loans") });
 export const useReconciliation = () =>
   useQuery({ queryKey: keys.reconciliation(), queryFn: () => api.get<{ items: ExternalRecord[]; pendingCount: number }>("/reconciliation") });
-export const usePendingActions = (status?: string) =>
-  useQuery({ queryKey: keys.pendingActions(status), queryFn: () => api.get<PendingAction[]>(`/pending-actions${qs({ status })}`), refetchInterval: 30_000 });
 export const useHolidays = (year: number) => useQuery({ queryKey: keys.holidays(year), queryFn: () => api.get<Holiday[]>(`/holidays${qs({ year })}`) });
 export const useIntegrations = () => useQuery({ queryKey: keys.integrations(), queryFn: () => api.get<Integrations>("/integrations") });
 

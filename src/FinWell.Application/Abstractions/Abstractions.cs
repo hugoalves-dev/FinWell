@@ -38,7 +38,6 @@ public interface IFinWellDb
     DbSet<InboxMessage> InboxMessages { get; }
     DbSet<JobRun> JobRuns { get; }
     DbSet<IdempotencyRecord> IdempotencyRecords { get; }
-    DbSet<PendingAction> PendingActions { get; }
     DbSet<AuditEvent> AuditEvents { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);

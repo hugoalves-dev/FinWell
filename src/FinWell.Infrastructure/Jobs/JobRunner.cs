@@ -1,6 +1,5 @@
 using FinWell.Application.Abstractions;
 using FinWell.Application.Model;
-using FinWell.Application.PendingActions;
 using FinWell.Application.Schedules;
 using FinWell.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -38,13 +37,6 @@ public sealed class OccurrenceGenerationJob : IWorkspaceJob
         var occurrences = services.GetRequiredService<OccurrenceService>();
         return occurrences.GenerateAsync(occurrences.DefaultHorizon(), ct);
     }
-}
-
-public sealed class PendingActionExpiryJob : IWorkspaceJob
-{
-    public string Name => "pending-action-expiry";
-
-    public Task RunAsync(IServiceProvider services, CancellationToken ct) => services.GetRequiredService<PendingActionService>().ExpireAsync(ct);
 }
 
 /// <summary>

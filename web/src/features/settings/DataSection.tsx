@@ -63,7 +63,7 @@ export function DataSection() {
         <p className="flex items-center gap-2 font-medium">
           <Bot className="size-4" aria-hidden /> Agentes (MCP)
         </p>
-        <p className="text-sm text-muted-foreground">Agentes leem os mesmos dados da interface e só criam propostas. Aprovações ficam em “Aprovações”.</p>
+        <p className="text-sm text-muted-foreground">Agentes usam os mesmos dados e regras da interface. As escritas são gravadas na hora, depois que você confirma no chat, e ficam registradas na auditoria com origem “mcp”.</p>
         <div className="flex items-center gap-2 rounded-lg bg-muted p-2">
           <code className="min-w-0 flex-1 truncate text-xs">{mcpUrl}</code>
           <Button

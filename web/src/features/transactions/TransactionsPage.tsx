@@ -236,7 +236,7 @@ function TransactionDetail({ transaction: t, onClose }: { transaction: Transacti
             <Item label="Ocorrência" value={formatDate(t.occurredOn, "medium")} />
             <Item label="Contabilização" value={formatDate(t.postedOn, "medium")} />
             <Item label="Competência" value={t.competenceMonth} />
-            <Item label="Origem" value={{ Manual: "Manual", Import: "Importação", Mcp: "Agente (aprovado)", Schedule: "Recorrência", System: "Sistema" }[t.source]} />
+            <Item label="Origem" value={{ Manual: "Manual", Import: "Importação", Mcp: "Agente (MCP)", Schedule: "Recorrência", System: "Sistema" }[t.source]} />
           </dl>
           {t.splits.length > 0 && (
             <div>

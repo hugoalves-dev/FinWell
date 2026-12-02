@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ArrowLeftRight, Bell, CalendarDays, ChartNoAxesCombined, CreditCard, GitCompareArrows, LayoutDashboard, Settings, Target, Wallet } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, ChartNoAxesCombined, CreditCard, GitCompareArrows, LayoutDashboard, Settings, Target, Wallet } from "lucide-react";
 
 export interface NavItem {
   to: string;
@@ -18,6 +18,5 @@ export const navItems: NavItem[] = [
   { to: "/calendario", label: "Calendário", icon: CalendarDays },
   { to: "/metas", label: "Metas", icon: Target },
   { to: "/conciliacao", label: "Conciliação", icon: GitCompareArrows },
-  { to: "/aprovacoes", label: "Aprovações", icon: Bell },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
 ];

@@ -12,8 +12,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
+import { useQuery } from "@tanstack/react-query";
+import { addMonths, currentMonth, formatMonth } from "@/lib/dates";
 import { useAccounts, useCategories, useFinanceMutation, useReconciliation } from "@/lib/queries";
-import type { ExternalRecord, ImportPreview } from "@/lib/types";
+import type { ExternalRecord, ImportPreview, StatementSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export default function ReconciliationPage() {
@@ -47,10 +49,14 @@ export default function ReconciliationPage() {
   );
 }
 
-type Decision = { action: "Link" | "Create" | "Ignore"; targetId?: string; targetType?: string; categoryId?: string };
+type Decision = { action: "Link" | "Create" | "Ignore"; targetId?: string; targetType?: string; categoryId?: string; statementId?: string };
 
 function ReviewList({ items }: { items: ExternalRecord[] }) {
   const categories = useCategories();
+  const accounts = useAccounts();
+  const statements = useQuery({ queryKey: ["finwell", "statements", "all"], queryFn: () => api.get<StatementSummary[]>("/statements") });
+  const cardAccountIds = new Set((accounts.data ?? []).filter((a) => a.kind === "CreditCard").map((a) => a.id));
+  const payable = (statements.data ?? []).filter((st) => st.openCents > 0 || st.cycleState === "Closed");
   const [decisions, setDecisions] = useState<Record<string, Decision>>(() =>
     Object.fromEntries(
       items.map((r) => {
@@ -84,7 +90,8 @@ function ReviewList({ items }: { items: ExternalRecord[] }) {
               <div className="min-w-0 flex-1">
                 <p className="break-words text-sm font-medium">{r.description}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatDate(r.postedOn, "medium")} · {r.accountName} · {r.source === "csv" ? "CSV" : r.source}
+                  {formatDate(r.postedOn, "medium")} · {r.accountName} · {r.source === "csv" ? "arquivo" : r.source}
+                  {r.installmentNumber && r.installmentCount && ` · parcela ${r.installmentNumber}/${r.installmentCount}`}
                 </p>
               </div>
               <Money cents={r.amountCents} tone="signed" className="font-medium" />
@@ -116,8 +123,32 @@ function ReviewList({ items }: { items: ExternalRecord[] }) {
               </div>
             )}
             {d.action === "Create" && (
-              <div className="max-w-xs">
-                <CategorySelect categories={categories.data} value={d.categoryId} onChange={(id) => set(r.id, { ...d, categoryId: id })} kind={r.amountCents >= 0 ? "Income" : "Expense"} />
+              <div className="flex flex-wrap gap-2">
+                {!d.statementId && (
+                  <div className="w-64">
+                    <CategorySelect categories={categories.data} value={d.categoryId} onChange={(id) => set(r.id, { ...d, categoryId: id })} kind={r.amountCents >= 0 ? "Income" : "Expense"} />
+                  </div>
+                )}
+                {r.amountCents < 0 && !cardAccountIds.has(r.accountId) && payable.length > 0 && (
+                  <Select value={d.statementId ?? "none"} onValueChange={(v) => set(r.id, { ...d, statementId: v === "none" ? undefined : v })}>
+                    <SelectTrigger className="w-72" aria-label="Pagamento de fatura">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Despesa comum</SelectItem>
+                      {payable.map((st) => (
+                        <SelectItem key={st.id} value={st.id}>
+                          Pagamento da fatura {formatMonth(st.month, "short")}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {cardAccountIds.has(r.accountId) && r.installmentNumber && r.installmentCount && r.installmentCount > 1 && (
+                  <p className="self-center text-xs text-muted-foreground">
+                    Cria compra parcelada com as parcelas {r.installmentNumber}–{r.installmentCount} (o que ainda falta pagar).
+                  </p>
+                )}
               </div>
             )}
           </Card>
@@ -135,12 +166,13 @@ function ReviewList({ items }: { items: ExternalRecord[] }) {
   );
 }
 
-const presets = { custom: "Personalizado", actual: "Actual Budget (exportação CSV)", nubank: "Nubank (CSV)" } as const;
+const presets = { custom: "Personalizado", nubank: "Nubank — extrato da conta (CSV)", "nubank-card": "Nubank — fatura do cartão (CSV)", actual: "Actual Budget (CSV)" } as const;
 
 function ImportPanel() {
   const accounts = useAccounts();
   const [accountId, setAccountId] = useState<string>();
   const [csv, setCsv] = useState("");
+  const [statementMonth, setStatementMonth] = useState(addMonths(currentMonth(), 1));
   const [fileName, setFileName] = useState<string>();
   const [encoding, setEncoding] = useState("utf-8");
   const [preset, setPreset] = useState<keyof typeof presets>("custom");
@@ -151,6 +183,8 @@ function ImportPanel() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const isOfx = /^\s*OFXHEADER|<OFX>|<\?OFX/i.test(csv);
+  const isCard = accounts.data?.find((a) => a.id === accountId)?.kind === "CreditCard";
   const headers = useMemo(() => (csv.split(/\r?\n/)[0] ?? "").split(delimiter).map((h) => h.replace(/^"|"$/g, "").trim()), [csv, delimiter]);
 
   const readFile = async (file: File) => {
@@ -167,9 +201,10 @@ function ImportPanel() {
       setPreview(
         await api.post<ImportPreview>("/imports/preview", {
           accountId,
-          csvText: csv,
+          content: csv,
           fileName,
-          preset: preset === "custom" ? undefined : preset,
+          statementMonth: isCard ? statementMonth : undefined,
+          preset: preset === "custom" || isOfx ? undefined : preset,
           mapping: { delimiter, hasHeader: true, dateColumn: columns.date, dateFormat, descriptionColumn: columns.description, amountColumn: columns.amount, decimalSeparator: decimal },
         }),
       );
@@ -185,6 +220,7 @@ function ImportPanel() {
     onSuccess: () => {
       setPreview(null);
       setCsv("");
+      setFileName(undefined);
     },
   });
 
@@ -240,10 +276,27 @@ function ImportPanel() {
         </div>
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed p-6 text-center hover:bg-muted/40">
           <FileUp className="size-6 text-muted-foreground" aria-hidden />
-          <span className="text-sm">{fileName ?? "Escolha um arquivo .csv do seu banco"}</span>
-          <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => e.target.files?.[0] && void readFile(e.target.files[0])} />
+          <span className="text-sm">{fileName ?? "Escolha o extrato ou a fatura (.csv ou .ofx)"}</span>
+          {isOfx && <Badge variant="secondary">OFX detectado — colunas e sinais já vêm do arquivo</Badge>}
+          <input type="file" accept=".csv,.ofx,text/csv,application/x-ofx" className="sr-only" onChange={(e) => e.target.files?.[0] && void readFile(e.target.files[0])} />
         </label>
-        {csv && preset === "custom" && (
+        {isCard && (
+          <Field label="Fatura do arquivo" htmlFor="im-stmt" hint="Mês de vencimento da fatura a que este arquivo pertence.">
+            <Select value={statementMonth} onValueChange={setStatementMonth}>
+              <SelectTrigger id="im-stmt" className="w-60">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 18 }, (_, i) => addMonths(currentMonth(), 2 - i)).map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {formatMonth(m)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        {csv && !isOfx && preset === "custom" && (
           <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
             <Field label="Delimitador" htmlFor="im-delim">
               <Select value={delimiter} onValueChange={setDelimiter}>

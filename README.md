@@ -1,6 +1,6 @@
 # FinWell
 
-Gestão financeira pessoal orientada à realidade brasileira: cartões com compras parceladas, faturas e pagamentos; orçamento híbrido (acompanhamento, envelopes ou base zero); projeção de caixa sem confundir previsão com saldo real; ledger de partidas dobradas; importação e conciliação; e uma interface MCP para agentes, que só propõem e aguardam aprovação humana.
+Gestão financeira pessoal orientada à realidade brasileira: cartões com compras parceladas, faturas e pagamentos; orçamento híbrido (acompanhamento, envelopes ou base zero); projeção de caixa sem confundir previsão com saldo real; ledger de partidas dobradas; importação e conciliação; e uma interface MCP para agentes, que grava direto depois de confirmar com você na conversa (ver [ADR 0002](docs/adr/0002-mcp-direct-writes.md)).
 
 Especificação: [docs/finwell-spec.md](docs/finwell-spec.md). Operação: [docs/runbook.md](docs/runbook.md). Formato de exportação: [docs/export-format.md](docs/export-format.md). Decisões: [docs/adr](docs/adr).
 
@@ -57,4 +57,5 @@ cd tests/e2e && npm ci && npx playwright install chromium && FINWELL_URL=http://
 - Uma compra parcelada reconhece a dívida integral na confirmação e distribui as parcelas nas faturas, sem mexer no caixa. O pagamento de fatura move caixa para o passivo, sem criar nova despesa.
 - Previsões (recorrências, compras planejadas, cenários) nunca geram lançamentos reais nem entram no "a distribuir real".
 - Mutações financeiras exigem `Idempotency-Key`. Uma chave repetida reenvia a resposta original; com outro conteúdo, retorna 409.
-- Escritas feitas por agentes via MCP viram propostas pendentes, aprovadas só pela interface e com revalidação do estado financeiro.
+- Escritas feitas por agentes via MCP usam os mesmos serviços e invariantes da API, e ficam auditadas como `mcp:<dono>`. O agente deve confirmar com o usuário antes de gravar.
+- Extratos e faturas em CSV ou OFX são importados com prévia e deduplicação (Nubank `Identificador`, OFX `FITID`). As parcelas "n/m" de fatura viram compras parceladas sem duplicar dívida.

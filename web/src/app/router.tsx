@@ -52,7 +52,6 @@ export const router = createBrowserRouter([
       { path: "calendario", element: page(() => import("@/features/calendar/CalendarPage")) },
       { path: "metas", element: page(() => import("@/features/goals/GoalsPage")) },
       { path: "conciliacao", element: page(() => import("@/features/reconciliation/ReconciliationPage")) },
-      { path: "aprovacoes", element: page(() => import("@/features/approvals/ApprovalsPage")) },
       { path: "configuracoes", element: page(() => import("@/features/settings/SettingsPage")) },
       { path: "mais", element: page(() => import("@/features/more/MorePage")) },
       { path: "*", element: <RouteError /> },

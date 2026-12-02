@@ -54,6 +54,11 @@ public sealed class ReadTools
         return new McpList<AccountDto>(date, await accounts.ListAsync(date, false, ct));
     }
 
+    [McpServerTool(Name = "list_categories", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Lista categorias de receita e despesa com seus ids e políticas de orçamento.")]
+    public static async Task<McpList<CategoryDto>> ListCategories(CategoryService categories, IClock clock, CancellationToken ct) =>
+        new(clock.Today, await categories.ListAsync(ct));
+
     [McpServerTool(Name = "list_transactions", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Lista movimentações contabilizadas com filtros. Máximo de 100 por página.")]
     public static async Task<McpTransactionsPage> ListTransactions(TransactionService transactions, IClock clock,

@@ -24,9 +24,13 @@ public sealed record ExternalRecordDto(
 
 public sealed record ReconciliationDto(IReadOnlyList<ExternalRecordDto> Items, int PendingCount);
 
+/// <summary>
+/// Create on a cash outflow with StatementId records a bill payment (no new expense). Create on a card record uses the
+/// bill month of the imported file; an installment k/m creates the remaining installments k..m as one purchase.
+/// </summary>
 public sealed record ReviewItem(
     Guid RecordId, ReviewAction Action, MatchTargetType? TargetType = null, Guid? TargetId = null,
-    Guid? CategoryId = null, string? Description = null, int? InstallmentCount = null, long? TotalCents = null);
+    Guid? CategoryId = null, string? Description = null, int? InstallmentCount = null, long? TotalCents = null, Guid? StatementId = null);
 
 public sealed record ApproveRequest(IReadOnlyList<ReviewItem> Items);
 
@@ -43,7 +47,8 @@ public sealed record BalanceReconciliationDto(
 /// records (no duplication), creates new ones, or ignores the row. Everything is applied atomically.
 /// </summary>
 public sealed class ReconciliationService(
-    IFinWellDb db, LedgerService ledger, TransactionService transactions, CardService cards, OccurrenceService occurrences, AuditService audit)
+    IFinWellDb db, LedgerService ledger, TransactionService transactions, CardService cards, StatementService statements,
+    OccurrenceService occurrences, AuditService audit)
 {
     private const int DateWindowDays = 3;
 
@@ -91,6 +96,9 @@ public sealed class ReconciliationService(
         suggestions.AddRange(occ.Select(o => new MatchSuggestionDto(MatchTargetType.Occurrence, o.Id, $"{o.Name} (previsto)", o.ExpectedOn,
             o.Kind == ScheduleKind.Income ? o.AmountCents : -o.AmountCents, Score(r.PostedOn, o.ExpectedOn, r.Description, o.Name) - 0.05m)));
 
+        var billMonth = r.ImportBatchId is { } batchId
+            ? await db.ImportBatches.AsNoTracking().Where(b => b.Id == batchId).Select(b => b.StatementMonth).FirstOrDefaultAsync(ct)
+            : null;
         if (r.AmountCents < 0)
         {
             var inst = await (from i in db.Installments.AsNoTracking()
@@ -99,7 +107,8 @@ public sealed class ReconciliationService(
                               join st in db.Statements.AsNoTracking() on i.StatementId equals st.Id
                               where c.AccountId == r.AccountId && !i.Cancelled && i.ExternalRecordId == null && i.AmountCents == -r.AmountCents
                                     && p.Status == PurchaseStatus.Confirmed
-                                    && ((p.PurchasedOn >= windowStart && p.PurchasedOn <= windowEnd) || (r.PostedOn >= st.PeriodStart && r.PostedOn <= st.ClosingDate))
+                                    && ((p.PurchasedOn >= windowStart && p.PurchasedOn <= windowEnd) || (r.PostedOn >= st.PeriodStart && r.PostedOn <= st.ClosingDate)
+                                        || (billMonth != null && st.Month == billMonth))
                               orderby i.Number
                               select new { i.Id, p.Description, p.PurchasedOn, i.AmountCents, i.Number, p.InstallmentCount }).Take(5).ToListAsync(ct);
             suggestions.AddRange(inst.Select(i => new MatchSuggestionDto(MatchTargetType.Installment, i.Id,
@@ -182,15 +191,30 @@ public sealed class ReconciliationService(
         var description = string.IsNullOrWhiteSpace(item.Description) ? record.Description : item.Description;
         if (account.Kind == AccountKind.CreditCard)
         {
-            if (record.AmountCents >= 0) throw AppException.Invalid("Créditos no cartão devem ser conciliados com pagamentos ou estornos existentes.");
+            if (record.AmountCents >= 0) throw AppException.Invalid("Créditos no cartão devem ser vinculados ao pagamento ou estorno correspondente, ou ignorados.");
             if (item.CategoryId is not { } categoryId) throw AppException.Invalid("Escolha a categoria da compra.");
             var card = await db.CreditCards.FirstAsync(c => c.AccountId == account.Id, ct);
-            var count = item.InstallmentCount ?? 1;
-            var total = item.TotalCents ?? -record.AmountCents * count;
-            var purchase = await cards.PurchaseAsync(card.Id, new PurchaseRequest(record.PostedOn, total, count, description, categoryId), EntrySource.Import, ct);
+            var billMonth = record.ImportBatchId is { } batchId
+                ? await db.ImportBatches.Where(b => b.Id == batchId).Select(b => b.StatementMonth).FirstOrDefaultAsync(ct)
+                : null;
+            var amount = -record.AmountCents;
+            // Installment k of m: only installments k..m are still owed from this bill on.
+            var count = item.InstallmentCount ?? (record.InstallmentCount is { } m && record.InstallmentNumber is { } k && k <= m ? m - k + 1 : 1);
+            var total = item.TotalCents ?? amount * count;
+            if (count > 1) description = CsvImportService.InstallmentPattern().Replace(description, "").Trim(' ', '-');
+            var purchase = await cards.PurchaseAsync(card.Id,
+                new PurchaseRequest(record.PostedOn, total, count, description, categoryId,
+                    FirstStatementMonth: billMonth is { } bill ? Domain.YearMonth.From(bill).ToString() : null),
+                EntrySource.Import, ct, trustFirstStatement: billMonth is not null);
             var first = purchase.Installments.First();
             (await db.Installments.FirstAsync(i => i.Id == first.Id, ct)).ExternalRecordId = record.Id;
             record.MatchedTransactionId = purchase.TransactionId;
+        }
+        else if (item.StatementId is { } statementId)
+        {
+            if (record.AmountCents >= 0) throw AppException.Invalid("Pagamento de fatura deve ser uma saída da conta.");
+            var payment = await statements.PayAsync(statementId, new PayStatementRequest(account.Id, -record.AmountCents, record.PostedOn), EntrySource.Import, ct);
+            record.MatchedTransactionId = payment.TransactionId;
         }
         else
         {

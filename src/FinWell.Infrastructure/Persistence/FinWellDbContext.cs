@@ -41,7 +41,6 @@ public sealed class FinWellDbContext(DbContextOptions<FinWellDbContext> options,
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
-    public DbSet<PendingAction> PendingActions => Set<PendingAction>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     /// <summary>Used by the global query filter; evaluated per query.</summary>

@@ -1,7 +1,5 @@
 using FinWell.Application.Audit;
 using FinWell.Application.Export;
-using FinWell.Application.Model;
-using FinWell.Application.PendingActions;
 using FinWell.Host.Auth;
 using FinWell.Host.Http;
 
@@ -14,16 +12,6 @@ public static class SystemEndpoints
 
     public static RouteGroupBuilder MapSystemEndpoints(this RouteGroupBuilder api)
     {
-        var actions = api.MapGroup("/pending-actions").WithTags("Aprovação MCP");
-        actions.MapGet("/", (PendingActionService s, PendingActionStatus? status, CancellationToken ct) => s.ListAsync(status, ct));
-        actions.MapGet("/{id:guid}", (Guid id, PendingActionService s, CancellationToken ct) => s.GetAsync(id, ct));
-        actions.MapPost("/", async (ProposeRequest req, PendingActionService s, CancellationToken ct) =>
-            TypedResults.Created("/api/v1/pending-actions", await s.ProposeAsync(req, ct)));
-        // Not wrapped in the idempotency filter: a refused approval must persist its Stale/Expired status.
-        // Exactly-once execution comes from the Pending status guard plus the row version.
-        actions.MapPost("/{id:guid}/approve", (Guid id, PendingActionService s, CancellationToken ct) => s.ApproveAsync(id, ct));
-        actions.MapPost("/{id:guid}/reject", (Guid id, PendingActionService s, CancellationToken ct) => s.RejectAsync(id, ct));
-
         var export = api.MapGroup("/export").WithTags("Exportação").RequireRateLimiting("export");
         export.MapGet("/", (ExportService s, CancellationToken ct) => s.ExportAsync(ct));
         export.MapGet("/transactions.csv", async (ExportService s, CancellationToken ct) =>

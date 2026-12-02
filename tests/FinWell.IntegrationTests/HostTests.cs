@@ -11,12 +11,6 @@ namespace FinWell.IntegrationTests;
 [Collection("db")]
 public class HostTests(PostgresFixture fx)
 {
-    private static object ExpenseProposal(Guid account, Guid category, long amount) => new
-    {
-        kind = "transaction",
-        payload = new { kind = "Expense", accountId = account, amountCents = amount, occurredOn = "2026-12-01", description = "Sugestão do agente", categoryId = category },
-    };
-
     [Fact]
     public async Task UnknownApiRoute_Returns404Json_NotSpaShell()
     {
@@ -95,69 +89,6 @@ public class HostTests(PostgresFixture fx)
         req.Headers.Add("X-FinWell-Client", "web");
         req.Headers.Add("Origin", "https://finwell.example.dev");
         Assert.Equal(HttpStatusCode.Created, (await http.SendAsync(req)).StatusCode);
-    }
-
-    [Fact]
-    public async Task AC13_ProposedWrite_OnlyAppliesAfterApproval_AndOnlyOnce()
-    {
-        var api = fx.NewUser();
-        var acc = await CreateAccount(api, "Conta", 10000);
-        var cat = await CategoryId(api, "Lazer");
-        var proposal = await api.PostAsync("/api/v1/pending-actions", ExpenseProposal(acc, cat, 2500), HttpStatusCode.Created);
-        Assert.Equal("Pending", proposal.GetProperty("status").GetString());
-        Assert.Equal(10000, proposal.GetProperty("impactBefore").Cents("realCashCents"));
-        Assert.Equal(7500, proposal.GetProperty("impactAfter").Cents("realCashCents"));
-        Assert.Equal(10000, (await api.GetAsync($"/api/v1/accounts/{acc}/balance")).Cents("balanceCents"));
-
-        var approved = await api.PostAsync($"/api/v1/pending-actions/{proposal.GetProperty("actionId").GetGuid()}/approve", new { });
-        Assert.Equal("Executed", approved.GetProperty("status").GetString());
-        Assert.Equal(7500, (await api.GetAsync($"/api/v1/accounts/{acc}/balance")).Cents("balanceCents"));
-        await api.PostAsync($"/api/v1/pending-actions/{proposal.GetProperty("actionId").GetGuid()}/approve", new { }, HttpStatusCode.Conflict);
-        Assert.Equal(7500, (await api.GetAsync($"/api/v1/accounts/{acc}/balance")).Cents("balanceCents"));
-        var list = await api.GetAsync($"/api/v1/transactions?accountId={acc}&kind=Expense");
-        Assert.Equal("Mcp", list.GetProperty("items")[0].GetProperty("source").GetString());
-    }
-
-    [Fact]
-    public async Task RejectedProposal_ChangesNothing()
-    {
-        var api = fx.NewUser();
-        var acc = await CreateAccount(api, "Conta", 10000);
-        var cat = await CategoryId(api, "Lazer");
-        var proposal = await api.PostAsync("/api/v1/pending-actions", ExpenseProposal(acc, cat, 2500), HttpStatusCode.Created);
-        var rejected = await api.PostAsync($"/api/v1/pending-actions/{proposal.GetProperty("actionId").GetGuid()}/reject", new { });
-        Assert.Equal("Rejected", rejected.GetProperty("status").GetString());
-        Assert.Equal(10000, (await api.GetAsync($"/api/v1/accounts/{acc}/balance")).Cents("balanceCents"));
-    }
-
-    [Fact]
-    public async Task ProposalBecomesStale_WhenStateChangesBeforeApproval()
-    {
-        var api = fx.NewUser();
-        var acc = await CreateAccount(api, "Conta", 10000);
-        var cat = await CategoryId(api, "Lazer");
-        var proposal = await api.PostAsync("/api/v1/pending-actions", ExpenseProposal(acc, cat, 2500), HttpStatusCode.Created);
-        await api.PostAsync("/api/v1/transactions", new { kind = "Expense", accountId = acc, amountCents = 100, occurredOn = "2026-12-01", description = "Café", categoryId = cat }, HttpStatusCode.Created);
-        var res = await api.RawPostAsync($"/api/v1/pending-actions/{proposal.GetProperty("actionId").GetGuid()}/approve", new { });
-        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
-        var actions = await api.GetAsync("/api/v1/pending-actions?status=Stale");
-        Assert.Single(actions.EnumerateArray());
-    }
-
-    [Fact]
-    public async Task CardPurchaseProposal_ShowsDebtImpact()
-    {
-        var api = fx.NewUser();
-        var card = await CreateCard(api);
-        var cat = await CategoryId(api, "Compras");
-        var proposal = await api.PostAsync("/api/v1/pending-actions", new
-        {
-            kind = "card_purchase",
-            payload = new { cardId = card, purchase = new { purchasedOn = "2026-12-05", totalCents = 60000, installmentCount = 3, description = "Bicicleta", categoryId = cat } },
-        }, HttpStatusCode.Created);
-        Assert.Equal(0, proposal.GetProperty("impactBefore").Cents("cardDebtCents"));
-        Assert.Equal(60000, proposal.GetProperty("impactAfter").Cents("cardDebtCents"));
-        Assert.Equal(0, (await api.GetAsync($"/api/v1/cards/{card}")).Cents("debtCents"));
     }
 
     [Fact]

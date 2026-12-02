@@ -8,6 +8,10 @@ public sealed class ImportBatch : Entity
     public required string Source { get; set; }
     public string? FileName { get; set; }
     public ImportBatchStatus Status { get; set; }
+
+    /// <summary>First day of the credit card bill month the file belongs to (card imports only).</summary>
+    public DateOnly? StatementMonth { get; set; }
+
     public int RowCount { get; set; }
     public int NewCount { get; set; }
     public required string RowsJson { get; set; }
@@ -79,26 +83,6 @@ public sealed class IdempotencyRecord : Entity
     public required string RequestHash { get; set; }
     public int? StatusCode { get; set; }
     public string? ResponseBody { get; set; }
-}
-
-public enum PendingActionStatus { Pending, Executed, Rejected, Expired, Stale, Failed }
-
-/// <summary>A write proposed by an agent (MCP); only executes after human approval in the UI.</summary>
-public sealed class PendingAction : Entity
-{
-    public required string Kind { get; set; }
-    public required string PayloadJson { get; set; }
-    public required string PayloadHash { get; set; }
-    public required string ImpactJson { get; set; }
-    public required string Summary { get; set; }
-    public required string ProposedBy { get; set; }
-    public DateTimeOffset ExpiresAt { get; set; }
-    public PendingActionStatus Status { get; set; }
-    public string? DecidedBy { get; set; }
-    public DateTimeOffset? DecidedAt { get; set; }
-    public string? ResultJson { get; set; }
-    public string? Error { get; set; }
-    public uint Version { get; set; }
 }
 
 /// <summary>Append-only audit trail.</summary>

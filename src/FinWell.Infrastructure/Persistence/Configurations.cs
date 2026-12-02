@@ -269,19 +269,6 @@ internal sealed class IdempotencyRecordConfig : IEntityTypeConfiguration<Idempot
     }
 }
 
-internal sealed class PendingActionConfig : IEntityTypeConfiguration<PendingAction>
-{
-    public void Configure(EntityTypeBuilder<PendingAction> b)
-    {
-        // Kept as text: the approval re-checks a hash of the exact proposed bytes (jsonb would normalize them).
-        b.Property(x => x.PayloadJson).HasColumnType("text");
-        b.Property(x => x.ImpactJson).HasColumnType("jsonb");
-        b.Property(x => x.ResultJson).HasColumnType("jsonb");
-        b.Property(x => x.Version).IsRowVersion();
-        b.HasIndex(x => new { x.WorkspaceId, x.Status });
-    }
-}
-
 internal sealed class AuditEventConfig : IEntityTypeConfiguration<AuditEvent>
 {
     public void Configure(EntityTypeBuilder<AuditEvent> b)

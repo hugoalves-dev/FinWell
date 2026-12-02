@@ -9,7 +9,6 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOnline } from "@/hooks/use-media-query";
-import { usePendingActions } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { navItems } from "./navigation";
 
@@ -22,8 +21,6 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const location = useLocation();
   const online = useOnline();
-  const pending = usePendingActions("Pending");
-  const pendingCount = pending.data?.length ?? 0;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,7 +52,7 @@ export function AppShell() {
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
           {navItems.map((item) => (
-            <SidebarLink key={item.to} item={item} collapsed={sidebarCollapsed} badge={item.to === "/aprovacoes" ? pendingCount : 0} />
+            <SidebarLink key={item.to} item={item} collapsed={sidebarCollapsed} />
           ))}
         </nav>
         <div className="border-t p-2">
@@ -121,7 +118,7 @@ export function AppShell() {
       >
         <Plus className="size-6" aria-hidden />
       </Button>
-      <MobileNav pendingCount={pendingCount} />
+      <MobileNav />
 
       {entryOpen && (
         <Suspense fallback={null}>
@@ -141,7 +138,7 @@ function Logo() {
   );
 }
 
-function SidebarLink({ item, collapsed, badge }: { item: (typeof navItems)[number]; collapsed: boolean; badge: number }) {
+function SidebarLink({ item, collapsed }: { item: (typeof navItems)[number]; collapsed: boolean }) {
   const link = (
     <NavLink
       to={item.to}
@@ -157,11 +154,6 @@ function SidebarLink({ item, collapsed, badge }: { item: (typeof navItems)[numbe
     >
       <item.icon className="size-4 shrink-0" aria-hidden />
       {!collapsed && <span className="truncate">{item.label}</span>}
-      {badge > 0 && (
-        <span className={cn("ml-auto rounded-full bg-primary px-1.5 text-[11px] font-medium text-primary-foreground", collapsed && "absolute right-1 top-1")} aria-label={`${badge} pendentes`}>
-          {badge}
-        </span>
-      )}
     </NavLink>
   );
   if (!collapsed) return link;
@@ -173,7 +165,7 @@ function SidebarLink({ item, collapsed, badge }: { item: (typeof navItems)[numbe
   );
 }
 
-function MobileNav({ pendingCount }: { pendingCount: number }) {
+function MobileNav() {
   const items = navItems.filter((i) => i.mobile);
   return (
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur lg:hidden" aria-label="Navegação">
@@ -194,7 +186,6 @@ function MobileNav({ pendingCount }: { pendingCount: number }) {
           <NavLink to="/mais" className={({ isActive }) => cn("relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground", isActive && "text-primary")}>
             <Ellipsis className="size-5" aria-hidden />
             Mais
-            {pendingCount > 0 && <span className="absolute right-5 top-2 size-2 rounded-full bg-primary" aria-label={`${pendingCount} aprovações pendentes`} />}
           </NavLink>
         </li>
       </ul>

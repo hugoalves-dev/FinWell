@@ -330,34 +330,20 @@ export interface ExternalRecord {
   postedOn: Iso;
   amountCents: number;
   description: string;
+  installmentNumber?: number | null;
+  installmentCount?: number | null;
   suggestions: Suggestion[];
 }
 export interface ImportPreview {
   id: string;
   accountId: string;
+  format: "csv" | "ofx";
+  statementMonth?: string | null;
   headers: string[];
   rows: { line: number; date?: Iso | null; description: string; amountCents: number; alreadyImported: boolean; error?: string | null }[];
   newCount: number;
   duplicateCount: number;
   errorCount: number;
-}
-export interface Impact {
-  realCashCents: number;
-  freeCashAfterReservationsCents: number;
-  cardDebtCents: number;
-  notes: string[];
-}
-export interface PendingAction {
-  actionId: string;
-  kind: string;
-  summary: string;
-  status: "Pending" | "Executed" | "Rejected" | "Expired" | "Stale" | "Failed";
-  proposedBy: string;
-  createdAt: Iso;
-  expiresAt: Iso;
-  impactBefore: Impact;
-  impactAfter: Impact;
-  decidedBy?: string | null;
 }
 export interface Holiday {
   id?: string | null;

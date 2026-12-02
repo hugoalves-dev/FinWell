@@ -24,9 +24,9 @@ public class ImportsTests(PostgresFixture fx)
 
     private static readonly object BankMapping = new { delimiter = ";", hasHeader = true, dateColumn = "Data", dateFormat = "dd/MM/yyyy", descriptionColumn = "Descrição", amountColumn = "Valor", decimalSeparator = "," };
 
-    private static async Task<JsonElement> Import(ApiClient api, Guid account, string csv, object? mapping = null, string? preset = null)
+    private static async Task<JsonElement> Import(ApiClient api, Guid account, string csv, object? mapping = null, string? preset = null, string? statementMonth = null)
     {
-        var preview = await api.PostAsync("/api/v1/imports/preview", new { accountId = account, csvText = csv, mapping = mapping ?? BankMapping, preset, fileName = "extrato.csv" });
+        var preview = await api.PostAsync("/api/v1/imports/preview", new { accountId = account, csvText = csv, mapping = mapping ?? BankMapping, preset, fileName = "extrato.csv", statementMonth });
         return await api.PostAsync($"/api/v1/imports/{preview.Id()}/confirm", new { });
     }
 
@@ -90,7 +90,7 @@ public class ImportsTests(PostgresFixture fx)
         await Import(api, cardAccount, """
             Data;Descrição;Valor
             05/12/2026;LOJA NOTEBOOK PARC 01/06;-200,00
-            """);
+            """, statementMonth: "2027-01");
         var item = (await Pending(api)).Single();
         var suggestion = item.GetProperty("suggestions").EnumerateArray().First(s => s.GetProperty("type").GetString() == "Installment");
         await api.PostAsync("/api/v1/reconciliation/approve", new
