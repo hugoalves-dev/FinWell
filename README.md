@@ -46,6 +46,7 @@ No ambiente `Development` a autenticação usa uma identidade fixa (`dev@finwell
 `web/android` é um app [Capacitor](https://capacitorjs.com/) que abre `https://finwell.hugojava.dev` num WebView, com o mesmo login do Cloudflare Access. O APK é assinado e gerado para arm64-v8a.
 
 - **CI:** `.github/workflows/android.yml` gera o APK assinado e publica uma Release `android-v1.0.<run>` quando o shell Android muda (ou manualmente, por *Run workflow*). A chave vem dos secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`.
+- **Google Play:** o mesmo workflow envia o AAB para a faixa de **teste interno** (privada: só a lista de testadores "Eu" instala) usando a conta de serviço `finwell-play-deploy` (secret `PLAY_SERVICE_ACCOUNT_JSON`, permissão só de faixas de teste do FinWell).
 - **Local:** `web/scripts/build-android.ps1 -JavaHome "<JDK 21, ex.: jbr do Android Studio>"`. Ele lê a keystore e as senhas de `~/.android/finwell/finwell-signing.env`, que fica fora do repositório.
 
 ## Testes

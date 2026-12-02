@@ -1,6 +1,7 @@
 name: FinWell Android
 
-# Builds the signed Capacitor APK (arm64-v8a) and publishes it as a GitHub Release.
+# Builds the signed Capacitor APK (arm64-v8a) and publishes it as a GitHub Release, and uploads the AAB to the
+# Google Play internal testing track (private: only the testers listed in Play Console can install it).
 # The app loads https://finwell.hugojava.dev, so web/API deploys don't need a new APK:
 # it only rebuilds when the Android shell changes, or on demand.
 on:
@@ -28,6 +29,7 @@ jobs:
     env:
       FINWELL_VERSION_CODE: ${{ github.run_number }}
       FINWELL_VERSION_NAME: 1.0.${{ github.run_number }}
+      HAS_PLAY_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,8 +62,9 @@ jobs:
           FINWELL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease bundleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/finwell-$FINWELL_VERSION_NAME-arm64-v8a.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/finwell-$FINWELL_VERSION_NAME.aab"
       - name: Verify signature
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
@@ -82,3 +85,13 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "FinWell Android $FINWELL_VERSION_NAME" \
             --notes "APK assinado (arm64-v8a) gerado com Capacitor. O app abre https://finwell.hugojava.dev e usa o login do Cloudflare Access."
+      - name: Upload to Google Play (internal testing)
+        if: env.HAS_PLAY_ACCOUNT == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.hugojava.finwell
+          releaseFiles: ${{ runner.temp }}/finwell-${{ env.FINWELL_VERSION_NAME }}.aab
+          releaseName: ${{ env.FINWELL_VERSION_NAME }}
+          track: internal
+          status: completed
