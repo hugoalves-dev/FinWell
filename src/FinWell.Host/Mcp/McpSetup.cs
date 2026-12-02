@@ -1,3 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ModelContextProtocol;
+
 namespace FinWell.Host.Mcp;
 
 public static class McpSetup
@@ -11,6 +15,16 @@ public static class McpSetup
         "Para importar extratos/faturas (CSV ou OFX), use preview_statement_import, mostre o resumo, confirme, use confirm_statement_import " +
         "e depois revise os registros com review_imported_records, preferindo Link quando houver sugestão.";
 
+    /// <summary>
+    /// The SDK's default options drop null properties, but its generated outputSchema lists them as required, so strict
+    /// clients (Cloudflare MCP portal, ChatGPT) reject results with nulls (-32602) after the tool already ran.
+    /// Writing nulls makes structuredContent match the declared schema.
+    /// </summary>
+    internal static readonly JsonSerializerOptions ToolJson = new(McpJsonUtilities.DefaultOptions)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+    };
+
     public static IServiceCollection AddFinWellMcp(this IServiceCollection services, IConfiguration config)
     {
         var builder = services
@@ -20,9 +34,9 @@ public static class McpSetup
                 o.ServerInstructions = Instructions;
             })
             .WithHttpTransport(o => o.Stateless = true)
-            .WithTools<ReadTools>()
-            .WithTools<SimulationTools>();
-        if (config.GetValue("Mcp:AllowWrites", true)) builder.WithTools<WriteTools>();
+            .WithTools<ReadTools>(ToolJson)
+            .WithTools<SimulationTools>(ToolJson);
+        if (config.GetValue("Mcp:AllowWrites", true)) builder.WithTools<WriteTools>(ToolJson);
         return services;
     }
 

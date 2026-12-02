@@ -29,7 +29,7 @@ public sealed partial class CardService(
             AccountId = account.Id,
             Name = account.Name,
             Issuer = Guard.Text(req.Issuer, "Emissor", 120),
-            LastDigits = req.LastDigits,
+            LastDigits = string.IsNullOrWhiteSpace(req.LastDigits) ? null : req.LastDigits,
             LimitCents = req.LimitCents,
             ClosingDay = req.ClosingDay,
             DueDay = req.DueDay,
@@ -52,7 +52,7 @@ public sealed partial class CardService(
         card.ClosingDay = req.ClosingDay;
         card.DueDay = req.DueDay;
         card.DueShift = req.DueShift;
-        card.LastDigits = req.LastDigits;
+        card.LastDigits = string.IsNullOrWhiteSpace(req.LastDigits) ? null : req.LastDigits;
         card.Status = req.Status;
         card.Color = req.Color;
         audit.Record("card.update", nameof(CreditCard), id, req);
@@ -341,7 +341,7 @@ public sealed partial class CardService(
         if (closingDay is < 1 or > 31 || dueDay is < 1 or > 31) throw AppException.Invalid("Dias de fechamento e vencimento devem estar entre 1 e 31.");
         if (limit < 0) throw AppException.Invalid("Limite não pode ser negativo.");
         MoneyCents.Ensure(limit);
-        if (lastDigits is not null && !LastDigitsPattern().IsMatch(lastDigits))
+        if (!string.IsNullOrWhiteSpace(lastDigits) && !LastDigitsPattern().IsMatch(lastDigits))
             throw AppException.Invalid("Informe apenas os 4 últimos dígitos do cartão.");
     }
 
