@@ -79,7 +79,16 @@ public sealed partial class CsvImportService(IFinWellDb db, AuditService audit)
 
         var existing = (await db.ExternalRecords.AsNoTracking().Where(r => r.AccountId == account.Id && r.Source == Source)
             .Select(r => r.ExternalId).ToListAsync(ct)).ToHashSet();
+        // Card records imported before the identity included the bill month (account + provider id only): they still
+        // count as already imported, but only for the bill they came from.
+        var legacyThisBill = statementMonth is { } bill
+            ? (await (from r in db.ExternalRecords.AsNoTracking()
+                      join b in db.ImportBatches.AsNoTracking() on r.ImportBatchId equals b.Id
+                      where r.AccountId == account.Id && r.Source == Source && b.StatementMonth == bill.FirstDay
+                      select r.ExternalId).ToListAsync(ct)).ToHashSet()
+            : [];
         var occurrences = new Dictionary<string, int>();
+        var providerOccurrences = new Dictionary<string, int>();
         var rows = new List<ImportRowDto>();
         foreach (var p in parsed)
         {
@@ -91,8 +100,11 @@ public sealed partial class CsvImportService(IFinWellDb db, AuditService audit)
             var key = $"{date:yyyy-MM-dd}|{cents}|{Normalize(p.Description)}";
             var index = occurrences.GetValueOrDefault(key);
             occurrences[key] = index + 1;
-            // A provider id (Nubank Identificador, OFX FITID) is the most stable identity; otherwise date+amount+text+position.
-            var externalId = p.ProviderId.Length > 0 ? Hash($"{account.Id}|id|{p.ProviderId}") : Hash($"{account.Id}|{key}|{index}");
+            var externalId = p.ProviderId.Length > 0 ? ProviderExternalId(account.Id, p.ProviderId, statementMonth, providerOccurrences)
+                : Hash($"{account.Id}|{key}|{index}");
+            if (statementMonth is not null && p.ProviderId.Length > 0 && providerOccurrences[p.ProviderId] == 1
+                && legacyThisBill.Contains(Hash($"{account.Id}|id|{p.ProviderId}")))
+                externalId = Hash($"{account.Id}|id|{p.ProviderId}");
             var parcel = InstallmentPattern().Match(p.Description);
             rows.Add(new ImportRowDto(p.Line, date, p.Description, cents, externalId, existing.Contains(externalId), cents == 0 ? "Valor zero" : null,
                 parcel.Success ? int.Parse(parcel.Groups[1].Value, CultureInfo.InvariantCulture) : null,
@@ -125,7 +137,7 @@ public sealed partial class CsvImportService(IFinWellDb db, AuditService audit)
         var existing = (await db.ExternalRecords.Where(r => r.AccountId == batch.AccountId && r.Source == Source && ids.Contains(r.ExternalId))
             .Select(r => r.ExternalId).ToListAsync(ct)).ToHashSet();
         var created = 0;
-        foreach (var row in candidates.Where(r => !existing.Contains(r.ExternalId)))
+        foreach (var row in candidates.Where(r => !existing.Contains(r.ExternalId)).DistinctBy(r => r.ExternalId))
         {
             db.ExternalRecords.Add(new ExternalRecord
             {
@@ -147,6 +159,19 @@ public sealed partial class CsvImportService(IFinWellDb db, AuditService audit)
         audit.Record("import.confirm", nameof(ImportBatch), batch.Id, new { batch.RowCount, created });
         await db.SaveChangesAsync(ct);
         return new ImportResultDto(batch.Id, batch.RowCount, created);
+    }
+
+    /// <summary>
+    /// Identity of a row that carries a provider id (Nubank Identificador, OFX FITID). Card issuers reuse the purchase id
+    /// on every installment, one per monthly bill, so a card row is identified by provider id + bill month. When one file
+    /// repeats a provider id on different lines, each further line gets its position (the first keeps the plain id).
+    /// </summary>
+    private static string ProviderExternalId(Guid accountId, string providerId, Domain.YearMonth? statementMonth, Dictionary<string, int> seen)
+    {
+        var n = seen.GetValueOrDefault(providerId);
+        seen[providerId] = n + 1;
+        var identity = statementMonth is { } month ? $"{accountId}|id|{providerId}|{month}" : $"{accountId}|id|{providerId}";
+        return Hash(n == 0 ? identity : $"{identity}|{n}");
     }
 
     private sealed record ParsedRow(int Line, DateOnly? Date, string Description, long? Cents, string ProviderId, string? Error);
