@@ -87,6 +87,27 @@ public class NubankImportTests(PostgresFixture fx)
     }
 
     [Fact]
+    public async Task CreateOnAnInstallmentThatAlreadyExists_LinksToIt_InsteadOfAddingDebt()
+    {
+        var api = fx.NewUser();
+        var card = await CreateCard(api);
+        var acc = await CardAccount(api, card);
+        var cat = await CategoryId(api, "Compras");
+        // Both bills are imported first; then every row is approved as Create in one batch (what an assistant tends to do).
+        await ImportFile(api, acc, "date,title,amount\n2026-11-07,Notebook - Parcela 2/4,250.00\n", "nubank-card", "2027-01");
+        await ImportFile(api, acc, "date,title,amount\n2026-11-07,Notebook - Parcela 3/4,250.00\n", "nubank-card", "2027-02");
+        var records = (await Pending(api)).OrderBy(r => r.GetProperty("description").GetString()).ToArray();
+        var result = await api.PostAsync("/api/v1/reconciliation/approve",
+            new { items = records.Select(r => new { recordId = r.Id(), action = "Create", categoryId = cat }).ToArray() });
+
+        // 2/4 creates installments 2..4 (R$ 750); 3/4 is the installment that already exists, so it is linked.
+        Assert.Equal(75000, (await api.GetAsync($"/api/v1/cards/{card}")).Cents("debtCents"));
+        Assert.Equal(1, result.GetProperty("created").GetInt32());
+        Assert.Equal(1, result.GetProperty("linked").GetInt32());
+        Assert.Empty(await Pending(api));
+    }
+
+    [Fact]
     public async Task InstallmentBoughtBeforeHistory_CreatesOnlyRemainingInstallments()
     {
         var api = fx.NewUser();

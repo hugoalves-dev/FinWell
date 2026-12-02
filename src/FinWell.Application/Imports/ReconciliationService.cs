@@ -151,8 +151,8 @@ public sealed class ReconciliationService(
                     linked++;
                     break;
                 case ReviewAction.Create:
-                    await CreateAsync(record, item, ct);
-                    created++;
+                    if (await CreateAsync(record, item, ct)) created++;
+                    else linked++;
                     break;
             }
             audit.Record($"reconciliation.{item.Action.ToString().ToLowerInvariant()}", nameof(ExternalRecord), record.Id, new { item.TargetType, item.TargetId });
@@ -189,7 +189,8 @@ public sealed class ReconciliationService(
         record.Status = ExternalRecordStatus.Matched;
     }
 
-    private async Task CreateAsync(ExternalRecord record, ReviewItem item, CancellationToken ct)
+    /// <summary>Creates what the record describes; returns false when it was linked to an installment that already exists.</summary>
+    private async Task<bool> CreateAsync(ExternalRecord record, ReviewItem item, CancellationToken ct)
     {
         var account = await db.Accounts.FirstAsync(a => a.Id == record.AccountId, ct);
         var description = string.IsNullOrWhiteSpace(item.Description) ? record.Description : item.Description;
@@ -202,6 +203,27 @@ public sealed class ReconciliationService(
                 ? await db.ImportBatches.Where(b => b.Id == batchId).Select(b => b.StatementMonth).FirstOrDefaultAsync(ct)
                 : null;
             var amount = -record.AmountCents;
+            // A later installment of a purchase already created from an earlier bill (or earlier in this batch) is linked to
+            // that installment: creating it again would count the same debt twice.
+            var purchaseName = CsvImportService.Normalize(CsvImportService.InstallmentPattern().Replace(description, "").Trim(' ', '-'));
+            if (record.InstallmentNumber is not null && billMonth is { } month)
+            {
+                var candidates = await (from i in db.Installments
+                                        join p in db.CardPurchases on i.PurchaseId equals p.Id
+                                        join st in db.Statements on i.StatementId equals st.Id
+                                        where p.CardId == card.Id && st.Month == month && i.AmountCents == amount && i.ExternalRecordId == null
+                                              && !i.Cancelled && p.Status == PurchaseStatus.Confirmed
+                                        select new { Installment = i, p.Description, p.TransactionId }).ToListAsync(ct);
+                var existing = candidates.FirstOrDefault(c =>
+                    CsvImportService.Normalize(CsvImportService.InstallmentPattern().Replace(c.Description, "").Trim(' ', '-')) == purchaseName);
+                if (existing is not null)
+                {
+                    existing.Installment.ExternalRecordId = record.Id;
+                    record.MatchedTransactionId = existing.TransactionId;
+                    record.Status = ExternalRecordStatus.Matched;
+                    return false;
+                }
+            }
             // Installment k of m: only installments k..m are still owed from this bill on.
             var count = item.InstallmentCount ?? (record.InstallmentCount is { } m && record.InstallmentNumber is { } k && k <= m ? m - k + 1 : 1);
             var total = item.TotalCents ?? amount * count;
@@ -237,6 +259,7 @@ public sealed class ReconciliationService(
             record.MatchedTransactionId = tx.Id;
         }
         record.Status = ExternalRecordStatus.Created;
+        return true;
     }
 
     public async Task<BalanceReconciliationDto> ReconcileBalanceAsync(BalanceReconciliationRequest req, CancellationToken ct = default)

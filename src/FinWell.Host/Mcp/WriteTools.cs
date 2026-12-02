@@ -170,7 +170,8 @@ public sealed class WriteTools
         "Link vincula a um lançamento, parcela ou previsão que já existe; Create cria o lançamento (em cartão exige categoryId e parcelas k/m viram compra parcelada das parcelas restantes; " +
         "em conta, informe statementId para pagamento de fatura, ou transferAccountId para transferência entre contas próprias — Pix entre suas contas, aplicação/resgate de RDB ou caixinha — sem gerar receita ou despesa); Ignore descarta. " +
         "As sugestões de Link são heurísticas: confira se valor, data e descrição batem antes de usar e, na dúvida, pergunte ao usuário. " +
-        "Use Link quando o lançamento já existe (evita duplicar) e Create quando não existe." + Confirm)]
+        "Use Link quando o lançamento já existe (evita duplicar) e Create quando não existe. " +
+        "Create numa parcela que já foi gerada a partir de uma fatura anterior (mesma compra, valor e fatura) vira vínculo automaticamente, sem somar a dívida de novo." + Confirm)]
     public static Task<ApproveResultDto> ReviewImportedRecords(ReconciliationService reconciliation,
         [Description("Itens: recordId, action (Link|Create|Ignore), targetType, targetId, categoryId, statementId, transferAccountId, description")][MinLength(1)] IReadOnlyList<ReviewItem> items,
         CancellationToken ct = default) =>
