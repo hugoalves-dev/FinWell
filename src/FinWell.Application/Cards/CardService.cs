@@ -152,7 +152,9 @@ public sealed partial class CardService(
             Notes = req.Notes,
         };
         db.CardPurchases.Add(purchase);
-        if (!req.Planned) await ConfirmInternalAsync(purchase, card, category, ct);
+        if (req.InstallmentAmounts is { } amounts && (amounts.Count != req.InstallmentCount || amounts.Sum() != req.TotalCents || amounts.Any(a => a <= 0)))
+            throw AppException.Invalid("Os valores das parcelas devem ser positivos e somar o total da compra.");
+        if (!req.Planned) await ConfirmInternalAsync(purchase, card, category, ct, req.InstallmentAmounts);
         audit.Record(req.Planned ? "card.purchase.plan" : "card.purchase.confirm", nameof(CardPurchase), purchase.Id,
             new { purchase.TotalCents, purchase.InstallmentCount, first = first.ToString() });
         await db.SaveChangesAsync(ct);
@@ -281,11 +283,12 @@ public sealed partial class CardService(
     public async Task<CreditCard> RequireAsync(Guid id, CancellationToken ct) =>
         await db.CreditCards.FirstOrDefaultAsync(c => c.Id == id, ct) ?? throw AppException.NotFound("Cartão");
 
-    private async Task ConfirmInternalAsync(CardPurchase purchase, CreditCard card, Category category, CancellationToken ct)
+    /// <param name="amounts">Installment amounts as billed by the issuer (imports); otherwise the total is split evenly.</param>
+    private async Task ConfirmInternalAsync(CardPurchase purchase, CreditCard card, Category category, CancellationToken ct, IReadOnlyList<long>? amounts = null)
     {
         var rules = await RulesAsync(card, ct);
         var cardAccount = await accounts.RequireAsync(card.AccountId, ct);
-        var parts = InstallmentSplitter.Split(purchase.TotalCents, purchase.InstallmentCount);
+        var parts = amounts ?? InstallmentSplitter.Split(purchase.TotalCents, purchase.InstallmentCount);
         var first = YearMonth.From(purchase.FirstStatementMonth);
         Statement? firstStatement = null;
         for (var i = 0; i < parts.Count; i++)

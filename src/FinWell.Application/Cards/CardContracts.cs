@@ -23,7 +23,8 @@ public sealed record PurchaseRequest(
     string? FirstStatementMonth = null,
     BudgetCompetence BudgetCompetence = BudgetCompetence.Purchase,
     bool Planned = false,
-    string? Notes = null);
+    string? Notes = null,
+    IReadOnlyList<long>? InstallmentAmounts = null);
 
 public sealed record CancelPurchaseRequest(string Reason, DateOnly? Date = null);
 

@@ -55,6 +55,9 @@ public sealed class ReconciliationService(
 {
     private const int DateWindowDays = 3;
 
+    /// <summary>Issuers round installments their own way; a later bill may differ from the estimate by a few cents.</summary>
+    private const long InstallmentCentsTolerance = 10;
+
     public async Task<ReconciliationDto> ListAsync(Guid? accountId, CancellationToken ct = default)
     {
         var records = await db.ExternalRecords.AsNoTracking()
@@ -182,7 +185,9 @@ public sealed class ReconciliationService(
             case MatchTargetType.Installment:
                 var installment = await db.Installments.FirstOrDefaultAsync(i => i.Id == targetId, ct) ?? throw AppException.NotFound("Parcela");
                 if (installment.ExternalRecordId is not null) throw AppException.Conflict("Parcela já conciliada.");
-                if (installment.AmountCents != -record.AmountCents) throw AppException.Invalid("Valor da parcela não confere.");
+                if (Math.Abs(installment.AmountCents + record.AmountCents) > InstallmentCentsTolerance) throw AppException.Invalid("Valor da parcela não confere.");
+                var owner = await db.CardPurchases.FirstAsync(p => p.Id == installment.PurchaseId, ct);
+                await AlignInstallmentAsync(installment, owner, -record.AmountCents, record.PostedOn, ct);
                 installment.ExternalRecordId = record.Id;
                 break;
         }
@@ -205,32 +210,38 @@ public sealed class ReconciliationService(
             var amount = -record.AmountCents;
             // A later installment of a purchase already created from an earlier bill (or earlier in this batch) is linked to
             // that installment: creating it again would count the same debt twice.
-            var purchaseName = CsvImportService.Normalize(CsvImportService.InstallmentPattern().Replace(description, "").Trim(' ', '-'));
+            var purchaseName = PurchaseName(description);
             if (record.InstallmentNumber is not null && billMonth is { } month)
             {
                 var candidates = await (from i in db.Installments
                                         join p in db.CardPurchases on i.PurchaseId equals p.Id
                                         join st in db.Statements on i.StatementId equals st.Id
-                                        where p.CardId == card.Id && st.Month == month && i.AmountCents == amount && i.ExternalRecordId == null
+                                        where p.CardId == card.Id && st.Month == month && i.ExternalRecordId == null
+                                              && i.AmountCents >= amount - InstallmentCentsTolerance && i.AmountCents <= amount + InstallmentCentsTolerance
                                               && !i.Cancelled && p.Status == PurchaseStatus.Confirmed
-                                        select new { Installment = i, p.Description, p.TransactionId }).ToListAsync(ct);
-                var existing = candidates.FirstOrDefault(c =>
-                    CsvImportService.Normalize(CsvImportService.InstallmentPattern().Replace(c.Description, "").Trim(' ', '-')) == purchaseName);
+                                        select new { Installment = i, Purchase = p }).ToListAsync(ct);
+                var existing = candidates
+                    .Where(c => PurchaseName(c.Purchase.Description) == purchaseName)
+                    .OrderBy(c => Math.Abs(c.Installment.AmountCents - amount)).FirstOrDefault();
                 if (existing is not null)
                 {
+                    await AlignInstallmentAsync(existing.Installment, existing.Purchase, amount, record.PostedOn, ct);
                     existing.Installment.ExternalRecordId = record.Id;
-                    record.MatchedTransactionId = existing.TransactionId;
+                    record.MatchedTransactionId = existing.Purchase.TransactionId;
                     record.Status = ExternalRecordStatus.Matched;
                     return false;
                 }
             }
             // Installment k of m: only installments k..m are still owed from this bill on.
             var count = item.InstallmentCount ?? (record.InstallmentCount is { } m && record.InstallmentNumber is { } k && k <= m ? m - k + 1 : 1);
-            var total = item.TotalCents ?? amount * count;
+            IReadOnlyList<long>? amounts = item.TotalCents is null && count > 1 && record.InstallmentNumber is { } k0 && record.InstallmentCount is { } m0
+                ? await BilledAmountsAsync(record, purchaseName, k0, m0, count, amount, ct)
+                : null;
+            var total = item.TotalCents ?? amounts?.Sum() ?? amount * count;
             if (count > 1) description = CsvImportService.InstallmentPattern().Replace(description, "").Trim(' ', '-');
             var purchase = await cards.PurchaseAsync(card.Id,
                 new PurchaseRequest(record.PostedOn, total, count, description, categoryId,
-                    FirstStatementMonth: billMonth is { } bill ? Domain.YearMonth.From(bill).ToString() : null),
+                    FirstStatementMonth: billMonth is { } bill ? Domain.YearMonth.From(bill).ToString() : null, InstallmentAmounts: amounts),
                 EntrySource.Import, ct, trustFirstStatement: billMonth is not null);
             var first = purchase.Installments.First();
             (await db.Installments.FirstAsync(i => i.Id == first.Id, ct)).ExternalRecordId = record.Id;
@@ -260,6 +271,52 @@ public sealed class ReconciliationService(
         }
         record.Status = ExternalRecordStatus.Created;
         return true;
+    }
+
+    private static string PurchaseName(string description) =>
+        CsvImportService.Normalize(CsvImportService.InstallmentPattern().Replace(description, "").Trim(' ', '-'));
+
+    /// <summary>
+    /// Amounts for installments k..m of a purchase: this bill's amount first, then the amounts of later bills of the same
+    /// purchase still waiting in review; installments not imported yet repeat the nearest billed amount.
+    /// </summary>
+    private async Task<IReadOnlyList<long>> BilledAmountsAsync(ExternalRecord record, string purchaseName, int k, int m, int count, long amount, CancellationToken ct)
+    {
+        var later = (await db.ExternalRecords.AsNoTracking()
+                .Where(r => r.AccountId == record.AccountId && r.Id != record.Id && r.Status == ExternalRecordStatus.PendingReview
+                            && r.InstallmentCount == m && r.InstallmentNumber > k && r.InstallmentNumber <= m && r.AmountCents < 0)
+                .ToListAsync(ct))
+            .Where(r => PurchaseName(r.Description) == purchaseName)
+            .GroupBy(r => r.InstallmentNumber!.Value)
+            .ToDictionary(g => g.Key, g => -g.First().AmountCents);
+        var amounts = new List<long>(count) { amount };
+        for (var n = k + 1; n < k + count; n++)
+            amounts.Add(later.TryGetValue(n, out var billed) ? billed
+                : later.Count > 0 ? later.OrderBy(kv => Math.Abs(kv.Key - n)).First().Value
+                : amount);
+        return amounts;
+    }
+
+    /// <summary>
+    /// Makes an installment equal to what the issuer billed. The difference moves to the purchase's last installment not yet
+    /// matched to a bill, so the purchase total (and the debt) does not change; on the last one, a cents adjustment on that
+    /// bill keeps it equal to the issuer's.
+    /// </summary>
+    private async Task AlignInstallmentAsync(Installment installment, CardPurchase purchase, long billed, DateOnly on, CancellationToken ct)
+    {
+        var diff = billed - installment.AmountCents;
+        if (diff == 0) return;
+        var absorber = await db.Installments
+            .Where(i => i.PurchaseId == purchase.Id && i.Id != installment.Id && i.ExternalRecordId == null && !i.Cancelled && i.Number > installment.Number)
+            .OrderByDescending(i => i.Number).FirstOrDefaultAsync(ct);
+        if (absorber is not null && absorber.AmountCents - diff > 0)
+        {
+            installment.AmountCents = billed;
+            absorber.AmountCents -= diff;
+            return;
+        }
+        await statements.AdjustAsync(installment.StatementId, new AdjustmentRequest(
+            diff > 0 ? AdjustmentKind.Other : AdjustmentKind.Credit, Math.Abs(diff), $"Ajuste de centavos: {purchase.Description}", on, purchase.CategoryId), ct);
     }
 
     public async Task<BalanceReconciliationDto> ReconcileBalanceAsync(BalanceReconciliationRequest req, CancellationToken ct = default)
