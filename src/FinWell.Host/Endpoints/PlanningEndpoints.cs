@@ -56,6 +56,8 @@ public static class PlanningEndpoints
         });
         loans.MapPost("/{id:guid}/installments/{number:int}/pay", async (Guid id, int number, PayLoanInstallmentRequest req, LoanService s, CancellationToken ct) =>
             TypedResults.Created($"/api/v1/loans/{id}", await s.PayInstallmentAsync(id, number, req, ct))).Idempotent();
+        loans.MapPost("/{id:guid}/installments/prepay", async (Guid id, PrepayLoanInstallmentsRequest req, LoanService s, CancellationToken ct) =>
+            TypedResults.Created($"/api/v1/loans/{id}", await s.PrepayInstallmentsAsync(id, req, ct))).Idempotent();
 
         var goals = api.MapGroup("/goals").WithTags("Metas");
         goals.MapGet("/", (GoalService s, CancellationToken ct) => s.ListAsync(ct));

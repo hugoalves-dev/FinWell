@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { addMonths, formatDate, todayIso } from "@/lib/dates";
 import { useAccounts, useFinanceMutation, useLoans } from "@/lib/queries";
 import type { Loan } from "@/lib/types";
+import { formatBRL } from "@/lib/money";
 
 export function LoansSection() {
   const loans = useLoans();
@@ -140,20 +141,40 @@ function PayLoanDialog({ state, onClose }: { state: { loan: Loan; number: number
   const accounts = useAccounts();
   const [from, setFrom] = useState<string>();
   const [date, setDate] = useState(todayIso());
+  const [prepay, setPrepay] = useState(false);
+  const [numbers, setNumbers] = useState<number[]>([]);
+  const [amount, setAmount] = useState<number | null>(null);
+  const eligible = (state?.loan.installments ?? []).filter((i) => !i.paid && i.dueDate > date).sort((a, b) => b.number - a.number);
+  const selected = eligible.filter((i) => numbers.includes(i.number));
+  const total = selected.reduce((sum, i) => sum + i.amountCents, 0);
+  const close = () => { setPrepay(false); setNumbers([]); setAmount(null); setFrom(undefined); setDate(todayIso()); onClose(); };
   const pay = useFinanceMutation(
-    (_: void, key) => api.post(`/loans/${state?.loan.id}/installments/${state?.number}/pay`, { fromAccountId: from, paidOn: date }, { idempotencyKey: key }),
+    (_: void, key) => prepay
+      ? api.post(`/loans/${state?.loan.id}/installments/prepay`, { fromAccountId: from, paidOn: date, numbers, amountCents: amount }, { idempotencyKey: key })
+      : api.post(`/loans/${state?.loan.id}/installments/${state?.number}/pay`, { fromAccountId: from, paidOn: date }, { idempotencyKey: key }),
     { success: "Parcela paga.", onSuccess: onClose },
   );
   return (
-    <ResponsiveDialog open={state !== null} onOpenChange={(o) => !o && onClose()} title={`Pagar parcela ${state?.number ?? ""} — ${state?.loan.name ?? ""}`}>
+    <ResponsiveDialog open={state !== null} onOpenChange={(o) => !o && close()} title={prepay ? `Antecipar parcelas — ${state?.loan.name ?? ""}` : `Pagar parcela ${state?.number ?? ""} — ${state?.loan.name ?? ""}`}>
       <div className="space-y-4">
+        <Button variant="outline" onClick={() => { setPrepay(!prepay); setNumbers([]); setAmount(null); }}>
+          {prepay ? "Pagar próxima parcela" : "Antecipar parcelas"}
+        </Button>
+        {prepay && <div className="max-h-48 space-y-2 overflow-y-auto">
+          {eligible.map((i) => <label key={i.number} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={numbers.includes(i.number)} onChange={(e) => setNumbers(e.target.checked ? [...numbers, i.number] : numbers.filter((n) => n !== i.number))} />
+            Parcela {i.number} · {formatDate(i.dueDate, "medium")} · <Money cents={i.amountCents} />
+          </label>)}
+        </div>}
+        {prepay && <Field label="Valor total pago" htmlFor="lp-amount"><MoneyInput id="lp-amount" value={amount} onChange={setAmount} /></Field>}
+        {prepay && <p className="text-sm">Total original: {formatBRL(total)} · Economia: {formatBRL(Math.max(0, total - (amount ?? 0)))}</p>}
         <Field label="Conta" htmlFor="lp-from">
           <AccountSelect id="lp-from" accounts={accounts.data} value={from} onChange={setFrom} filter={(a) => ["Checking", "Savings", "Wallet"].includes(a.kind)} />
         </Field>
         <Field label="Data" htmlFor="lp-date">
           <Input id="lp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Button className="w-full" disabled={!from || pay.isPending} onClick={() => pay.mutate()}>
+        <Button className="w-full" disabled={!from || pay.isPending || (prepay && (!selected.length || selected.length !== numbers.length || !amount || amount > total))} onClick={() => pay.mutate()}>
           Confirmar pagamento
         </Button>
       </div>
