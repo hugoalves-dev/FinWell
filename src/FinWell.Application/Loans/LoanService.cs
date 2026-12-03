@@ -73,6 +73,35 @@ public sealed class LoanService(IFinWellDb db, LedgerService ledger, AccountServ
     }
 
     /// <summary>
+    /// Deletes a financing entered by mistake, with its installments, its account and the opening debt recorded at creation.
+    /// Once any installment was paid (or the account has other movements or recurrences) it has history and is kept.
+    /// </summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var loan = await db.Loans.Include(l => l.Installments).FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw AppException.NotFound("Financiamento");
+        var account = await db.Accounts.FirstAsync(a => a.Id == loan.AccountId, ct);
+        var inUse = loan.Installments.Any(i => i.PaidTransactionId is not null)
+                    || await db.Transactions.AnyAsync(t => t.AccountId == account.Id || t.CounterAccountId == account.Id, ct)
+                    || await db.Schedules.AnyAsync(s => s.AccountId == account.Id, ct)
+                    || await db.ExternalRecords.AnyAsync(r => r.AccountId == account.Id, ct);
+        if (inUse)
+            throw AppException.Conflict("Este financiamento já tem parcela paga ou movimentações e não pode ser excluído; o histórico precisa ser mantido.");
+
+        // The ledger is append-only: the opening debt recorded at creation (the only entry, as the account has no transactions)
+        // is reversed on its own date, so every balance goes back to what it was. The emptied account is archived, not
+        // deleted, because those entries still reference it.
+        var entryIds = await db.Postings.Where(p => p.LedgerAccountId == account.LedgerAccountId).Select(p => p.JournalEntryId).Distinct().ToListAsync(ct);
+        var reversed = await db.JournalEntries.Where(e => e.ReversalOfId != null && entryIds.Contains(e.ReversalOfId.Value)).Select(e => e.ReversalOfId!.Value).ToListAsync(ct);
+        foreach (var entry in await db.JournalEntries.Where(e => entryIds.Contains(e.Id) && e.ReversalOfId == null && !reversed.Contains(e.Id)).ToListAsync(ct))
+            await ledger.ReverseAsync(entry.Id, entry.EffectiveDate, $"Exclusão do financiamento {loan.Name}", EntrySource.Manual, ct);
+        db.LoanInstallments.RemoveRange(loan.Installments);
+        db.Loans.Remove(loan);
+        account.Archived = true;
+        audit.Record("loan.delete", nameof(Loan), loan.Id, new { loan.Name, count = loan.Installments.Count });
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
     /// Pays one installment from a cash account. Known principal reduces the debt and interest/fees are expenses.
     /// Without a split, the payment reduces the recorded debt (if known) and any excess is treated as interest;
     /// if the debt is unknown the whole payment is a financing expense.

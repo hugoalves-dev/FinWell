@@ -49,6 +49,11 @@ public static class PlanningEndpoints
             var dto = await s.CreateAsync(req, ct);
             return TypedResults.Created($"/api/v1/loans/{dto.Id}", dto);
         }).Idempotent();
+        loans.MapDelete("/{id:guid}", async (Guid id, LoanService s, CancellationToken ct) =>
+        {
+            await s.DeleteAsync(id, ct);
+            return TypedResults.NoContent();
+        });
         loans.MapPost("/{id:guid}/installments/{number:int}/pay", async (Guid id, int number, PayLoanInstallmentRequest req, LoanService s, CancellationToken ct) =>
             TypedResults.Created($"/api/v1/loans/{id}", await s.PayInstallmentAsync(id, number, req, ct))).Idempotent();
 

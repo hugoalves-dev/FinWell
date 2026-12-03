@@ -1,5 +1,6 @@
 import { Landmark, Plus } from "lucide-react";
 import { useState } from "react";
+import { DeleteButton } from "@/components/delete-button";
 import { AccountSelect, Field, MoneyInput } from "@/components/form-fields";
 import { Money } from "@/components/money";
 import { EmptyState, LoadingBlock } from "@/components/page";
@@ -50,6 +51,17 @@ export function LoansSection() {
                   </div>
                 </div>
               </div>
+              {l.paidCount === 0 && (
+                <DeleteButton
+                  path={`/loans/${l.id}`}
+                  label="Excluir financiamento"
+                  title={`Excluir ${l.name}?`}
+                  description="Use para um financiamento cadastrado por engano. Só é possível enquanto nenhuma parcela foi paga; o saldo devedor informado no cadastro é estornado. A exclusão não pode ser desfeita."
+                  success="Financiamento excluído."
+                  size="sm"
+                  className="self-start"
+                />
+              )}
               {next && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 p-2 text-sm">
                   Próxima: parcela {next.number} · {formatDate(next.dueDate, "medium")} · <Money cents={next.amountCents} />
