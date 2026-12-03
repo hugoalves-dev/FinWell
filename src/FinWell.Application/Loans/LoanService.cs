@@ -16,6 +16,7 @@ public sealed record CreateLoanRequest(
     string? Lender = null, long? PrincipalCents = null, long? OutstandingCents = null, decimal? MonthlyRate = null, string? Notes = null);
 
 public sealed record PayLoanInstallmentRequest(Guid FromAccountId, DateOnly PaidOn, long? AmountCents = null);
+public sealed record PrepayLoanInstallmentsRequest(Guid FromAccountId, DateOnly PaidOn, IReadOnlyList<int> Numbers, long AmountCents);
 
 public sealed record LoanInstallmentDto(
     int Number, DateOnly DueDate, long AmountCents, long? PrincipalCents, long? InterestCents, long? FeesCents,
@@ -29,6 +30,53 @@ public sealed record LoanDto(
 /// <summary>Financing with a manual schedule (MVP). Principal, interest and fees are split only when informed.</summary>
 public sealed class LoanService(IFinWellDb db, LedgerService ledger, AccountService accounts, AuditService audit, IClock clock)
 {
+    public async Task<LoanDto> PrepayInstallmentsAsync(Guid loanId, PrepayLoanInstallmentsRequest req, CancellationToken ct = default)
+    {
+        var loan = await db.Loans.Include(l => l.Installments).FirstOrDefaultAsync(l => l.Id == loanId, ct) ?? throw AppException.NotFound("Financiamento");
+        if (req.Numbers.Count == 0 || req.Numbers.Distinct().Count() != req.Numbers.Count)
+            throw AppException.Invalid("Selecione parcelas diferentes para antecipar.");
+        var installments = loan.Installments.Where(i => req.Numbers.Contains(i.Number)).ToList();
+        if (installments.Count != req.Numbers.Count) throw AppException.NotFound("Parcela");
+        if (installments.Any(i => i.PaidTransactionId is not null)) throw AppException.Conflict("Uma ou mais parcelas já foram pagas.");
+        if (installments.Any(i => i.DueDate <= req.PaidOn)) throw AppException.Invalid("Antecipe apenas parcelas com vencimento posterior à data do pagamento.");
+        var total = installments.Sum(i => i.AmountCents);
+        var amount = Guard.Positive(req.AmountCents, "Valor");
+        if (amount > total) throw AppException.Invalid("O valor pago não pode superar o total original das parcelas.");
+        var from = await accounts.RequireAsync(req.FromAccountId, ct);
+        if (!from.IsCash) throw AppException.Invalid("O pagamento deve sair de uma conta de caixa.");
+        var loanAccount = await accounts.RequireAsync(loan.AccountId, ct);
+
+        var debt = loan.OutstandingCents is null ? 0 : Math.Max(0, -await ledger.BalanceAsync(loanAccount.LedgerAccountId, DateOnly.MaxValue, ct));
+        var principal = loan.OutstandingCents is null ? 0 : Math.Min(amount, debt);
+        var remaining = amount - principal;
+        var fees = Math.Min(remaining, installments.Sum(i => i.FeesCents ?? 0));
+        var interest = loan.OutstandingCents is null ? amount : remaining - fees;
+        var lines = new List<JournalLine> { new(from.LedgerAccountId, -amount) };
+        if (principal > 0) lines.Add(new(loanAccount.LedgerAccountId, principal));
+        if (loan.OutstandingCents is null && amount > 0)
+        {
+            var expense = (await db.Categories.FirstOrDefaultAsync(c => c.Name == "Financiamentos", ct))?.LedgerAccountId ?? (await ledger.SystemAccountAsync(SystemAccounts.UncategorizedExpense, ct)).Id;
+            lines.Add(new(expense, amount));
+        }
+        else
+        {
+            if (interest > 0) lines.Add(new((await ledger.SystemAccountAsync(SystemAccounts.Interest, ct)).Id, interest));
+            if (fees > 0) lines.Add(new((await ledger.SystemAccountAsync(SystemAccounts.Fees, ct)).Id, fees));
+        }
+        var detail = string.Join(", ", installments.OrderByDescending(i => i.Number).Select(i => $"parcela {i.Number} ({i.DueDate:MM/yyyy})"));
+        var description = $"Antecipação de financiamento — {loan.Name}";
+        var notes = $"Parcelas: {detail}. Total original: {total} centavos. Valor pago: {amount} centavos. Desconto: {total - amount} centavos.";
+        var entry = ledger.Post(req.PaidOn, description, EntrySource.Manual, lines);
+        var tx = new Transaction { Kind = TransactionKind.LoanPayment, Status = TransactionStatus.Posted, OccurredOn = req.PaidOn, PostedOn = req.PaidOn,
+            CompetenceMonth = Guard.FirstOfMonth(req.PaidOn), Description = description, Notes = notes, AccountId = from.Id, CounterAccountId = loanAccount.Id,
+            AmountCents = -amount, JournalEntryId = entry.Id, Source = EntrySource.Manual };
+        db.Transactions.Add(tx);
+        foreach (var installment in installments) { installment.PaidTransactionId = tx.Id; installment.PaidOn = req.PaidOn; }
+        audit.Record("loan.prepay", nameof(Loan), loan.Id, new { numbers = req.Numbers, total, amount, discount = total - amount });
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(loan.Id, ct);
+    }
+
     public async Task<LoanDto> CreateAsync(CreateLoanRequest req, CancellationToken ct = default)
     {
         if (req.Installments.Count == 0) throw AppException.Invalid("Informe ao menos uma parcela.");

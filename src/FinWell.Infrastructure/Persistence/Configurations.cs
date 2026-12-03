@@ -208,7 +208,11 @@ internal sealed class LoanConfig : IEntityTypeConfiguration<Loan>
 
 internal sealed class LoanInstallmentConfig : IEntityTypeConfiguration<LoanInstallment>
 {
-    public void Configure(EntityTypeBuilder<LoanInstallment> b) => b.HasIndex(x => new { x.LoanId, x.Number }).IsUnique();
+    public void Configure(EntityTypeBuilder<LoanInstallment> b)
+    {
+        b.HasIndex(x => new { x.LoanId, x.Number }).IsUnique();
+        b.Property(x => x.PaidTransactionId).IsConcurrencyToken();
+    }
 }
 
 internal sealed class GoalConfig : IEntityTypeConfiguration<Goal>
