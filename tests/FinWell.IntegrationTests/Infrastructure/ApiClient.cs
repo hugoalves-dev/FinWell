@@ -47,6 +47,13 @@ public sealed class ApiClient
         return await Read(await Http.SendAsync(req), expected);
     }
 
+    public async Task<JsonElement> DeleteAsync(string url, HttpStatusCode expected = HttpStatusCode.NoContent)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Delete, url);
+        req.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        return await Read(await Http.SendAsync(req), expected);
+    }
+
     public static async Task<JsonElement> Read(HttpResponseMessage res, HttpStatusCode expected)
     {
         var text = await res.Content.ReadAsStringAsync();

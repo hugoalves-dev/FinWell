@@ -17,6 +17,11 @@ public static class CardEndpoints
         }).Idempotent();
         cards.MapGet("/{id:guid}", (Guid id, CardService s, CancellationToken ct) => s.GetAsync(id, ct));
         cards.MapPut("/{id:guid}", (Guid id, UpdateCardRequest req, CardService s, CancellationToken ct) => s.UpdateAsync(id, req, ct));
+        cards.MapDelete("/{id:guid}", async (Guid id, CardService s, CancellationToken ct) =>
+        {
+            await s.DeleteAsync(id, ct);
+            return TypedResults.NoContent();
+        });
         cards.MapPut("/{id:guid}/issuer-limit", (Guid id, IssuerLimitRequest req, CardService s, CancellationToken ct) => s.SetIssuerLimitAsync(id, req, ct));
         cards.MapGet("/{id:guid}/statements", (Guid id, StatementService s, CancellationToken ct) => s.SummariesAsync(id, ct));
         cards.MapGet("/{id:guid}/purchases", (Guid id, PurchaseStatus? status, CardService s, CancellationToken ct) => s.ListPurchasesAsync(id, status, ct));

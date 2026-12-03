@@ -42,6 +42,37 @@ public sealed partial class CardService(
         return await GetAsync(card.Id, ct);
     }
 
+    /// <summary>
+    /// Deletes a card created by mistake, with its account and its (empty) statements. A card with any history (purchases,
+    /// postings, payments, imports, recurrences, loans or reservations) is never deleted: it can only be closed.
+    /// </summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var card = await RequireAsync(id, ct);
+        var account = await db.Accounts.FirstAsync(a => a.Id == card.AccountId, ct);
+        var statementIds = await db.Statements.Where(s => s.CardId == card.Id).Select(s => s.Id).ToListAsync(ct);
+        var inUse =
+            await db.CardPurchases.AnyAsync(p => p.CardId == card.Id, ct)
+            || await db.Transactions.AnyAsync(t => t.AccountId == account.Id || t.CounterAccountId == account.Id, ct)
+            || await db.Postings.AnyAsync(p => p.LedgerAccountId == account.LedgerAccountId, ct)
+            || await db.ExternalRecords.AnyAsync(r => r.AccountId == account.Id, ct)
+            || await db.Schedules.AnyAsync(s => s.AccountId == account.Id, ct)
+            || await db.Loans.AnyAsync(l => l.AccountId == account.Id, ct)
+            || await db.StatementPayments.AnyAsync(p => statementIds.Contains(p.StatementId), ct)
+            || await db.StatementAdjustments.AnyAsync(a => statementIds.Contains(a.StatementId), ct)
+            || await db.ReservationBuckets.AnyAsync(b => b.Kind == BucketKind.Statement && statementIds.Contains(b.TargetId), ct);
+        if (inUse)
+            throw AppException.Conflict("Este cartão já tem histórico (compras, faturas, importações ou recorrências) e não pode ser excluído. Encerre o cartão para tirá-lo de uso.");
+
+        db.Statements.RemoveRange(await db.Statements.Where(s => s.CardId == card.Id).ToListAsync(ct));
+        db.ImportBatches.RemoveRange(await db.ImportBatches.Where(b => b.AccountId == account.Id).ToListAsync(ct));
+        db.CreditCards.Remove(card);
+        db.Accounts.Remove(account);
+        db.LedgerAccounts.Remove(await db.LedgerAccounts.FirstAsync(l => l.Id == account.LedgerAccountId, ct));
+        audit.Record("card.delete", nameof(CreditCard), card.Id, new { card.Name, card.Issuer });
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task<CardDto> UpdateAsync(Guid id, UpdateCardRequest req, CancellationToken ct = default)
     {
         Validate(req.ClosingDay, req.DueDay, req.LimitCents, req.LastDigits);

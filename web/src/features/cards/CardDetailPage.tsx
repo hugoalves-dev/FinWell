@@ -21,6 +21,7 @@ import { useCard, useFinanceMutation, usePurchases, useStatements } from "@/lib/
 import type { Purchase } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CardVisual } from "./CardVisual";
+import { DeleteCardButton } from "./DeleteCardButton";
 import { PurchaseForm } from "./PurchaseForm";
 
 const chartConfig = { open: { label: "Em aberto", color: "var(--chart-1)" }, paid: { label: "Pago", color: "var(--chart-2)" } } satisfies ChartConfig;
@@ -76,6 +77,7 @@ export default function CardDetailPage() {
           <Button className="w-full" onClick={() => setBuying(true)}>
             <Plus aria-hidden /> Nova compra
           </Button>
+          {c.debtCents === 0 && (purchases.data?.length ?? 0) === 0 && <DeleteCardButton cardId={c.id} cardName={c.name} />}
         </div>
 
         <div className="min-w-0 space-y-6">
