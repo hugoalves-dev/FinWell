@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Copy, Database, FileDown, Landmark, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
+import { Bot, Copy, Database, FileDown, Globe, Landmark, RefreshCw, ShieldCheck, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { usePreferences } from "@/app/providers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { getModelContext } from "@/features/webmcp/register";
 import { api } from "@/lib/api";
 import { useFinanceMutation, useIntegrations } from "@/lib/queries";
 import { Toggle } from "./CategoriesSection";
@@ -18,7 +19,7 @@ interface AuditEntry {
 
 export function DataSection() {
   const integrations = useIntegrations();
-  const { privacy, togglePrivacy } = usePreferences();
+  const { privacy, togglePrivacy, webMcp, setWebMcp } = usePreferences();
   const me = useQuery({ queryKey: ["finwell", "me"], queryFn: () => api.get<{ email: string; authMode: string }>("/me") });
   const audit = useQuery({ queryKey: ["finwell", "audit"], queryFn: () => api.get<AuditEntry[]>("/audit?take=30") });
   const sync = useFinanceMutation((id: string) => api.post(`/integrations/pluggy/connections/${id}/sync`), { success: "Sincronização agendada." });
@@ -79,6 +80,22 @@ export function DataSection() {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">Autenticação: {me.data?.authMode === "Development" ? "modo de desenvolvimento" : "Cloudflare Access"} · {me.data?.email}</p>
+      </Card>
+
+      <Card className="gap-3 p-4">
+        <p className="flex items-center gap-2 font-medium">
+          <Globe className="size-4" aria-hidden /> Agente no navegador (WebMCP)
+        </p>
+        <Toggle id="webmcp" label="Permitir que um agente no navegador consulte o FinWell nesta aba" checked={webMcp} onChange={setWebMcp} />
+        <p className="text-sm text-muted-foreground">
+          Só leitura e simulação: visão geral, contas, lançamentos, cartões, faturas, projeção, importações pendentes, simular compra no cartão e
+          cenários. Nada é gravado, e o agente usa a sua sessão desta aba, sem token.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {getModelContext()
+            ? "Este navegador oferece WebMCP."
+            : "Este navegador ainda não oferece WebMCP. A opção fica guardada e passa a valer quando ele oferecer."}
+        </p>
       </Card>
 
       <Card className="gap-3 p-4">

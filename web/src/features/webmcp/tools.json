@@ -1,0 +1,313 @@
+[
+  {
+    "name": "get_financial_overview",
+    "title": "Visão geral financeira",
+    "description": "Posição financeira atual: caixa real, caixa livre, reservas, dívida de cartão, patrimônio rastreado, próxima fatura, primeira data crítica da projeção e alertas.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "list_accounts",
+    "title": "Listar contas",
+    "description": "Lista contas com saldo contabilizado na data (ativos positivos, dívidas negativas).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "asOf": {
+          "description": "Data de referência yyyy-MM-dd (padrão: hoje)",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "default": null
+        }
+      }
+    }
+  },
+  {
+    "name": "list_transactions",
+    "title": "Listar lançamentos",
+    "description": "Lista movimentações contabilizadas com filtros. Máximo de 100 por página.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "description": "Filtra por conta",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "default": null
+        },
+        "categoryId": {
+          "description": "Filtra por categoria",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "default": null
+        },
+        "from": {
+          "description": "Data inicial yyyy-MM-dd",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "default": null
+        },
+        "to": {
+          "description": "Data final yyyy-MM-dd",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "default": null
+        },
+        "search": {
+          "description": "Texto ou valor (ex.: 45,90)",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "limit": {
+          "description": "Itens por página (1–100)",
+          "type": "integer",
+          "default": 50
+        },
+        "page": {
+          "description": "Página (1..)",
+          "type": "integer",
+          "default": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "get_card_overview",
+    "title": "Resumo dos cartões",
+    "description": "Cartões com limite, dívida total reconhecida (incluindo parcelas futuras), limite disponível estimado, fatura atual e próxima.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "cardId": {
+          "description": "Cartão específico (opcional)",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "default": null
+        }
+      }
+    }
+  },
+  {
+    "name": "list_statements",
+    "title": "Listar faturas",
+    "description": "Faturas (abertas, fechadas, futuras) com total, pago, em aberto, ciclo e situação de pagamento.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "cardId": {
+          "description": "Filtra por cartão",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "default": null
+        }
+      }
+    }
+  },
+  {
+    "name": "get_cashflow_forecast",
+    "title": "Projeção de caixa",
+    "description": "Projeção de caixa (cenário base) com meses, primeira data negativa e eventos. Previsões não são saldo real.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "Início yyyy-MM-dd (padrão: hoje)",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "default": null
+        },
+        "to": {
+          "description": "Fim yyyy-MM-dd (padrão: +12 meses)",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "default": null
+        },
+        "conservative": {
+          "description": "Exclui entradas incertas",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  },
+  {
+    "name": "list_pending_imports",
+    "title": "Importações pendentes de revisão",
+    "description": "Registros importados aguardando revisão, com sugestões de conciliação (heurísticas, não provas).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "preview_card_purchase",
+    "title": "Simular compra no cartão",
+    "description": "Simula uma compra no cartão: parcelas por fatura, vencimentos, dívida e limite antes/depois. Não grava nada.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "cardId": {
+          "description": "Id do cartão",
+          "type": "string",
+          "format": "uuid"
+        },
+        "purchasedOn": {
+          "description": "Data da compra yyyy-MM-dd",
+          "type": "string",
+          "format": "date"
+        },
+        "totalCents": {
+          "description": "Valor total em centavos",
+          "type": "integer"
+        },
+        "installmentCount": {
+          "description": "Quantidade de parcelas",
+          "type": "integer"
+        },
+        "description": {
+          "description": "Descrição",
+          "type": "string"
+        },
+        "categoryId": {
+          "description": "Categoria de despesa",
+          "type": "string",
+          "format": "uuid"
+        },
+        "firstStatementMonth": {
+          "description": "Fatura inicial yyyy-MM (opcional)",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "cardId",
+        "purchasedOn",
+        "totalCents",
+        "installmentCount",
+        "description",
+        "categoryId"
+      ]
+    }
+  },
+  {
+    "name": "simulate_cashflow",
+    "title": "Simular fluxo de caixa",
+    "description": "Cenário hipotético isolado: adiciona/remove eventos e compara com o cenário base. Não altera dados reais.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "Início yyyy-MM-dd",
+          "type": "string",
+          "format": "date"
+        },
+        "to": {
+          "description": "Fim yyyy-MM-dd",
+          "type": "string",
+          "format": "date"
+        },
+        "addEvents": {
+          "description": "Eventos hipotéticos (valor negativo = saída)",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "amountCents": {
+                "type": "integer"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "certainty": {
+                "type": "string",
+                "enum": [
+                  "Contracted",
+                  "Estimated",
+                  "Hypothetical"
+                ],
+                "default": "Hypothetical"
+              }
+            },
+            "required": [
+              "date",
+              "amountCents",
+              "description"
+            ]
+          },
+          "default": null
+        },
+        "removeSourceIds": {
+          "description": "SourceIds do cenário base a remover",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default": null
+        },
+        "conservative": {
+          "description": "Exclui entradas incertas",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    }
+  }
+]
