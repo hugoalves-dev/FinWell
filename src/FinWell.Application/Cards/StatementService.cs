@@ -147,7 +147,7 @@ public sealed class StatementService(
     }
 
     /// <summary>Explicit fee/interest/credit on a statement; never presumes rates.</summary>
-    public async Task<StatementAdjustmentDto> AdjustAsync(Guid statementId, AdjustmentRequest req, CancellationToken ct = default)
+    public async Task<StatementAdjustmentDto> AdjustAsync(Guid statementId, AdjustmentRequest req, EntrySource source = EntrySource.Manual, CancellationToken ct = default)
     {
         var magnitude = Guard.Positive(req.AmountCents, "Valor");
         var description = Guard.Text(req.Description, "Descrição");
@@ -168,7 +168,7 @@ public sealed class StatementService(
                 _ => SystemAccounts.Fees,
             }, ct)).Id;
 
-        var entry = ledger.Post(req.On, $"{description} ({card.Name})", EntrySource.Manual,
+        var entry = ledger.Post(req.On, $"{description} ({card.Name})", source,
             [new JournalLine(counterLedger, signed), new JournalLine(cardAccount.LedgerAccountId, -signed)]);
         var tx = new Transaction
         {
@@ -181,7 +181,7 @@ public sealed class StatementService(
             AccountId = cardAccount.Id,
             AmountCents = -signed,
             JournalEntryId = entry.Id,
-            Source = EntrySource.Manual,
+            Source = source,
         };
         var adjustment = new StatementAdjustment { StatementId = statement.Id, Kind = req.Kind, AmountCents = signed, Description = description, On = req.On, TransactionId = tx.Id };
         db.Transactions.Add(tx);

@@ -61,7 +61,7 @@ public class McpOutputSchemaTests(PostgresFixture fx)
         Assert.Equal(JsonValueKind.Null, card.GetProperty("lastDigits").ValueKind);
     }
 
-    private static void Validate(JsonElement schema, JsonElement value, string path, List<string> errors)
+    internal static void Validate(JsonElement schema, JsonElement value, string path, List<string> errors)
     {
         if (schema.TryGetProperty("type", out var type))
         {

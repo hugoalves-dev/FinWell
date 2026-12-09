@@ -222,7 +222,7 @@ public sealed partial class CardService(
     /// Cancels/refunds a purchase. Installments in open cycles are removed; installments already billed
     /// in closed statements stay there and are offset by an explicit credit on the next open statement.
     /// </summary>
-    public async Task<PurchaseDto> CancelAsync(Guid purchaseId, CancelPurchaseRequest req, CancellationToken ct = default)
+    public async Task<PurchaseDto> CancelAsync(Guid purchaseId, CancelPurchaseRequest req, EntrySource source = EntrySource.Manual, CancellationToken ct = default)
     {
         var purchase = await db.CardPurchases.Include(p => p.Installments).FirstOrDefaultAsync(p => p.Id == purchaseId, ct)
             ?? throw AppException.NotFound("Compra");
@@ -239,7 +239,7 @@ public sealed partial class CardService(
 
         var card = await RequireAsync(purchase.CardId, ct);
         var original = await db.Transactions.FirstAsync(t => t.Id == purchase.TransactionId, ct);
-        var entry = await ledger.ReverseAsync(original.JournalEntryId, date, $"Cancelamento: {purchase.Description}", EntrySource.Manual, ct);
+        var entry = await ledger.ReverseAsync(original.JournalEntryId, date, $"Cancelamento: {purchase.Description}", source, ct);
         var reversal = new Transaction
         {
             Kind = TransactionKind.CardPurchase,
@@ -251,7 +251,7 @@ public sealed partial class CardService(
             AccountId = original.AccountId,
             AmountCents = -original.AmountCents,
             JournalEntryId = entry.Id,
-            Source = EntrySource.Manual,
+            Source = source,
             Notes = reason,
             ReversalOfTransactionId = original.Id,
             Splits = [new TransactionSplit { CategoryId = purchase.CategoryId, AmountCents = -purchase.TotalCents }],

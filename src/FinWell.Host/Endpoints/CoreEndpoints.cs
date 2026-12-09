@@ -48,7 +48,7 @@ public static class CoreEndpoints
             return TypedResults.Created($"/api/v1/transactions/{dto.Id}", dto);
         }).Idempotent();
         tx.MapPost("/{id:guid}/reverse", async (Guid id, ReverseRequest req, TransactionService s, CancellationToken ct) =>
-            TypedResults.Ok(await s.ReverseAsync(id, req, ct))).Idempotent();
+            TypedResults.Ok(await s.ReverseAsync(id, req, EntrySource.Manual, ct))).Idempotent();
 
         api.MapPost("/transfers", async (TransferRequest req, TransactionService s, CancellationToken ct) =>
         {
@@ -57,7 +57,7 @@ public static class CoreEndpoints
         }).Idempotent().WithTags("Movimentações");
         api.MapPost("/adjustments", async (AdjustRequest req, TransactionService s, CancellationToken ct) =>
         {
-            var dto = await s.AdjustAsync(req, ct);
+            var dto = await s.AdjustAsync(req, EntrySource.Manual, ct);
             return TypedResults.Created($"/api/v1/transactions/{dto.Id}", dto);
         }).Idempotent().WithTags("Movimentações");
 

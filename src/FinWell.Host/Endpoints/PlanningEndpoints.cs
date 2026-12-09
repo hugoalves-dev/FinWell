@@ -37,7 +37,7 @@ public static class PlanningEndpoints
         occurrences.MapGet("/", (OccurrenceService s, IClock clock, DateOnly? from, DateOnly? to, OccurrenceStatus? status, CancellationToken ct) =>
             s.ListAsync(from ?? clock.Today.AddDays(-30), to ?? clock.Today.AddMonths(2), status, ct));
         occurrences.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmOccurrenceRequest? req, OccurrenceService s, CancellationToken ct) =>
-            TypedResults.Ok(await s.ConfirmAsync(id, req ?? new ConfirmOccurrenceRequest(), ct))).Idempotent();
+            TypedResults.Ok(await s.ConfirmAsync(id, req ?? new ConfirmOccurrenceRequest(), EntrySource.Schedule, ct))).Idempotent();
         occurrences.MapPost("/{id:guid}/skip", (Guid id, OccurrenceService s, CancellationToken ct) => s.SkipAsync(id, ct));
         occurrences.MapPut("/{id:guid}", (Guid id, UpdateOccurrenceRequest req, OccurrenceService s, CancellationToken ct) => s.UpdateAsync(id, req, ct));
 
@@ -55,7 +55,7 @@ public static class PlanningEndpoints
             return TypedResults.NoContent();
         });
         loans.MapPost("/{id:guid}/installments/{number:int}/pay", async (Guid id, int number, PayLoanInstallmentRequest req, LoanService s, CancellationToken ct) =>
-            TypedResults.Created($"/api/v1/loans/{id}", await s.PayInstallmentAsync(id, number, req, ct))).Idempotent();
+            TypedResults.Created($"/api/v1/loans/{id}", await s.PayInstallmentAsync(id, number, req, EntrySource.Manual, ct))).Idempotent();
         loans.MapPost("/{id:guid}/installments/prepay", async (Guid id, PrepayLoanInstallmentsRequest req, LoanService s, CancellationToken ct) =>
             TypedResults.Created($"/api/v1/loans/{id}", await s.PrepayInstallmentsAsync(id, req, ct))).Idempotent();
 

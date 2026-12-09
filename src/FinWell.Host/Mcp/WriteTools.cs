@@ -28,10 +28,10 @@ public enum CashAccountKind { Checking, Savings, Wallet, Benefit, OtherAsset }
 [McpServerToolType]
 public sealed class WriteTools
 {
-    private const string Confirm =
+    internal const string Confirm =
         " Grava imediatamente no FinWell. Antes de chamar, mostre ao usuário exatamente o que será gravado (valores em reais, datas, contas, parcelas) e só chame depois que ele confirmar explicitamente nesta conversa.";
 
-    private const string MonthPattern = @"^\d{4}-(0[1-9]|1[0-2])$";
+    internal const string MonthPattern = @"^\d{4}-(0[1-9]|1[0-2])$";
 
     [McpServerTool(Name = "create_account", Title = "Criar conta", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
     [Description("Cria uma conta de caixa (corrente, poupança, carteira, benefício ou outro ativo) com saldo inicial opcional. " +

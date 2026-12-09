@@ -17,6 +17,13 @@ public class McpTests(PostgresFixture fx)
         "preview_card_purchase", "simulate_cashflow", "preview_budget_allocation",
         "list_categories", "create_account", "create_card", "create_transaction", "create_transfer", "create_card_purchase",
         "pay_statement", "allocate_reservation", "create_schedule", "preview_statement_import", "confirm_statement_import", "review_imported_records",
+        "get_account_balance", "get_transaction", "list_card_purchases", "get_card_purchase", "list_schedules", "list_occurrences", "list_reservations",
+        "list_loans", "get_loan", "get_income_expense_report", "get_spending_by_category", "reconcile_account_balance",
+        "reverse_transaction", "cancel_card_purchase", "adjust_account_balance", "add_statement_adjustment",
+        "confirm_occurrence", "skip_occurrence", "update_occurrence", "update_schedule", "pause_schedule", "confirm_planned_purchase",
+        "release_reservation", "move_reservation", "set_budget_line", "set_budget_mode", "copy_previous_budget",
+        "create_goal", "update_goal", "contribute_to_goal", "withdraw_from_goal", "create_category", "update_category",
+        "update_card", "set_card_issuer_limit", "archive_account", "create_loan", "pay_loan_installment",
     ];
 
     private async Task<McpClient> Connect(string email)

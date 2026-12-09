@@ -36,7 +36,8 @@ public static class McpSetup
             .WithHttpTransport(o => o.Stateless = true)
             .WithTools<ReadTools>(ToolJson)
             .WithTools<SimulationTools>(ToolJson);
-        if (config.GetValue("Mcp:AllowWrites", true)) builder.WithTools<WriteTools>(ToolJson);
+        if (config.GetValue("Mcp:AllowWrites", true))
+            builder.WithTools<WriteTools>(ToolJson).WithTools<CorrectionTools>(ToolJson).WithTools<PlanningTools>(ToolJson);
         return services;
     }
 
