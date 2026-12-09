@@ -179,7 +179,7 @@ public sealed class ReconciliationService(
                 record.MatchedTransactionId = tx.Id;
                 break;
             case MatchTargetType.Occurrence:
-                var occurrence = await occurrences.ConfirmAsync(targetId, new ConfirmOccurrenceRequest(Math.Abs(record.AmountCents), record.PostedOn, record.AccountId), ct);
+                var occurrence = await occurrences.ConfirmAsync(targetId, new ConfirmOccurrenceRequest(Math.Abs(record.AmountCents), record.PostedOn, record.AccountId), EntrySource.Schedule, ct);
                 record.MatchedTransactionId = occurrence.TransactionId;
                 break;
             case MatchTargetType.Installment:
@@ -316,7 +316,7 @@ public sealed class ReconciliationService(
             return;
         }
         await statements.AdjustAsync(installment.StatementId, new AdjustmentRequest(
-            diff > 0 ? AdjustmentKind.Other : AdjustmentKind.Credit, Math.Abs(diff), $"Ajuste de centavos: {purchase.Description}", on, purchase.CategoryId), ct);
+            diff > 0 ? AdjustmentKind.Other : AdjustmentKind.Credit, Math.Abs(diff), $"Ajuste de centavos: {purchase.Description}", on, purchase.CategoryId), EntrySource.Manual, ct);
     }
 
     public async Task<BalanceReconciliationDto> ReconcileBalanceAsync(BalanceReconciliationRequest req, CancellationToken ct = default)

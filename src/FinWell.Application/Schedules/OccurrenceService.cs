@@ -93,7 +93,7 @@ public sealed class OccurrenceService(
                           s.CategoryId, o.TransactionId, o.PurchaseId)).ToListAsync(ct);
     }
 
-    public async Task<OccurrenceDto> ConfirmAsync(Guid id, ConfirmOccurrenceRequest req, CancellationToken ct = default)
+    public async Task<OccurrenceDto> ConfirmAsync(Guid id, ConfirmOccurrenceRequest req, EntrySource source = EntrySource.Schedule, CancellationToken ct = default)
     {
         var occurrence = await db.Occurrences.FirstOrDefaultAsync(o => o.Id == id, ct) ?? throw AppException.NotFound("Ocorrência");
         if (occurrence.Status != OccurrenceStatus.Expected) throw AppException.Conflict("Ocorrência já confirmada ou ignorada.");
@@ -107,14 +107,14 @@ public sealed class OccurrenceService(
         {
             var card = await db.CreditCards.FirstAsync(c => c.AccountId == account.Id, ct);
             var purchase = await cards.PurchaseAsync(card.Id,
-                new PurchaseRequest(date, amount, 1, schedule.Name, schedule.CategoryId!.Value), EntrySource.Schedule, ct);
+                new PurchaseRequest(date, amount, 1, schedule.Name, schedule.CategoryId!.Value), source, ct);
             occurrence.PurchaseId = purchase.Id;
         }
         else
         {
             var tx = await transactions.AddAsync(new CreateTransactionRequest(
                 schedule.Kind == ScheduleKind.Income ? TransactionKind.Income : TransactionKind.Expense,
-                account.Id, amount, date, schedule.Name, CategoryId: schedule.CategoryId), EntrySource.Schedule, ct);
+                account.Id, amount, date, schedule.Name, CategoryId: schedule.CategoryId), source, ct);
             occurrence.TransactionId = tx.Id;
         }
         occurrence.Status = OccurrenceStatus.Confirmed;

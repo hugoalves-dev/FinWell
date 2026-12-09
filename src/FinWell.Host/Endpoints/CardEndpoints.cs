@@ -37,7 +37,7 @@ public static class CardEndpoints
         purchases.MapPost("/{id:guid}/confirm", async (Guid id, ConfirmPlannedRequest? req, CardService s, CancellationToken ct) =>
             TypedResults.Ok(await s.ConfirmPlannedAsync(id, req?.PurchasedOn, ct))).Idempotent();
         purchases.MapPost("/{id:guid}/cancel", async (Guid id, CancelPurchaseRequest req, CardService s, CancellationToken ct) =>
-            TypedResults.Ok(await s.CancelAsync(id, req, ct))).Idempotent();
+            TypedResults.Ok(await s.CancelAsync(id, req, EntrySource.Manual, ct))).Idempotent();
 
         var statements = api.MapGroup("/statements").WithTags("Faturas");
         statements.MapGet("/", (StatementService s, CancellationToken ct) => s.SummariesAsync(null, ct));
@@ -45,7 +45,7 @@ public static class CardEndpoints
         statements.MapPost("/{id:guid}/payments", async (Guid id, PayStatementRequest req, StatementService s, CancellationToken ct) =>
             TypedResults.Created($"/api/v1/statements/{id}", await s.PayAsync(id, req, EntrySource.Manual, ct))).Idempotent();
         statements.MapPost("/{id:guid}/adjustments", async (Guid id, AdjustmentRequest req, StatementService s, CancellationToken ct) =>
-            TypedResults.Created($"/api/v1/statements/{id}", await s.AdjustAsync(id, req, ct))).Idempotent();
+            TypedResults.Created($"/api/v1/statements/{id}", await s.AdjustAsync(id, req, EntrySource.Manual, ct))).Idempotent();
         return api;
     }
 }

@@ -158,7 +158,7 @@ public sealed class TransactionService(
         return await GetAsync(tx.Id, ct);
     }
 
-    public async Task<TransactionDto> AdjustAsync(AdjustRequest req, CancellationToken ct = default)
+    public async Task<TransactionDto> AdjustAsync(AdjustRequest req, EntrySource source = EntrySource.Manual, CancellationToken ct = default)
     {
         var account = await accounts.RequireAsync(req.AccountId, ct);
         MoneyCents.Ensure(req.TargetBalanceCents);
@@ -167,7 +167,7 @@ public sealed class TransactionService(
         if (delta == 0) throw AppException.Invalid("O saldo já é igual ao valor informado.");
         var reason = Guard.Text(req.Reason, "Motivo");
         var adjustments = await ledger.SystemAccountAsync(SystemAccounts.Adjustments, ct);
-        var entry = ledger.Post(req.Date, $"Ajuste de saldo: {reason}", EntrySource.Manual,
+        var entry = ledger.Post(req.Date, $"Ajuste de saldo: {reason}", source,
             [new JournalLine(account.LedgerAccountId, delta), new JournalLine(adjustments.Id, -delta)]);
         var tx = new Transaction
         {
@@ -180,7 +180,7 @@ public sealed class TransactionService(
             AccountId = account.Id,
             AmountCents = delta,
             JournalEntryId = entry.Id,
-            Source = EntrySource.Manual,
+            Source = source,
         };
         db.Transactions.Add(tx);
         audit.Record("account.adjust", nameof(Transaction), tx.Id, new { delta, reason });
@@ -189,7 +189,7 @@ public sealed class TransactionService(
     }
 
     /// <summary>Reverses a posted transaction with an auditable counter-entry. Card purchases use cancellation.</summary>
-    public async Task<TransactionDto> ReverseAsync(Guid id, ReverseRequest req, CancellationToken ct = default)
+    public async Task<TransactionDto> ReverseAsync(Guid id, ReverseRequest req, EntrySource source = EntrySource.Manual, CancellationToken ct = default)
     {
         var original = await db.Transactions.Include(t => t.Splits).FirstOrDefaultAsync(t => t.Id == id, ct)
             ?? throw AppException.NotFound("Movimentação");
@@ -200,7 +200,7 @@ public sealed class TransactionService(
 
         var date = req.Date ?? clock.Today;
         var reason = Guard.Text(req.Reason, "Motivo");
-        var entry = await ledger.ReverseAsync(original.JournalEntryId, date, $"Estorno: {original.Description}", EntrySource.Manual, ct);
+        var entry = await ledger.ReverseAsync(original.JournalEntryId, date, $"Estorno: {original.Description}", source, ct);
         var reversal = new Transaction
         {
             Kind = original.Kind,
@@ -213,7 +213,7 @@ public sealed class TransactionService(
             CounterAccountId = original.CounterAccountId,
             AmountCents = -original.AmountCents,
             JournalEntryId = entry.Id,
-            Source = EntrySource.Manual,
+            Source = source,
             Notes = reason,
             ReversalOfTransactionId = original.Id,
             Splits = original.Splits.Select(s => new TransactionSplit { CategoryId = s.CategoryId, AmountCents = -s.AmountCents, Memo = s.Memo }).ToList(),

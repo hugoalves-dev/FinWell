@@ -154,7 +154,7 @@ public sealed class LoanService(IFinWellDb db, LedgerService ledger, AccountServ
     /// Without a split, the payment reduces the recorded debt (if known) and any excess is treated as interest;
     /// if the debt is unknown the whole payment is a financing expense.
     /// </summary>
-    public async Task<LoanDto> PayInstallmentAsync(Guid loanId, int number, PayLoanInstallmentRequest req, CancellationToken ct = default)
+    public async Task<LoanDto> PayInstallmentAsync(Guid loanId, int number, PayLoanInstallmentRequest req, EntrySource source = EntrySource.Manual, CancellationToken ct = default)
     {
         var loan = await db.Loans.Include(l => l.Installments).FirstOrDefaultAsync(l => l.Id == loanId, ct) ?? throw AppException.NotFound("Financiamento");
         var installment = loan.Installments.FirstOrDefault(i => i.Number == number) ?? throw AppException.NotFound("Parcela");
@@ -197,7 +197,7 @@ public sealed class LoanService(IFinWellDb db, LedgerService ledger, AccountServ
         if (fees > 0) lines.Add(new JournalLine((await ledger.SystemAccountAsync(SystemAccounts.Fees, ct)).Id, fees));
 
         var description = $"{loan.Name} — parcela {number}";
-        var entry = ledger.Post(req.PaidOn, description, EntrySource.Manual, lines);
+        var entry = ledger.Post(req.PaidOn, description, source, lines);
         var tx = new Transaction
         {
             Kind = TransactionKind.LoanPayment,
@@ -210,7 +210,7 @@ public sealed class LoanService(IFinWellDb db, LedgerService ledger, AccountServ
             CounterAccountId = loanAccount.Id,
             AmountCents = -amount,
             JournalEntryId = entry.Id,
-            Source = EntrySource.Manual,
+            Source = source,
         };
         db.Transactions.Add(tx);
         installment.PaidTransactionId = tx.Id;

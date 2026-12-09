@@ -26,7 +26,7 @@ public class McpContractTests(PostgresFixture fx)
         tool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty(parameter);
 
     private static string[] Enum(McpClientTool tool, string parameter) =>
-        Input(tool, parameter).GetProperty("enum").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Input(tool, parameter).GetProperty("enum").EnumerateArray().Where(e => e.ValueKind != JsonValueKind.Null).Select(e => e.GetString()!).ToArray();
 
     [Fact]
     public async Task WriteTools_OfferOnlySupportedKinds()
@@ -68,5 +68,53 @@ public class McpContractTests(PostgresFixture fx)
         Assert.Contains("confira", tools["review_imported_records"].Description, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("prévia", tools["preview_statement_import"].Description);
         Assert.Contains("nthBusinessDay", tools["create_schedule"].Description);
+    }
+
+    [Fact]
+    public async Task NewTools_OfferOnlySupportedValues()
+    {
+        var tools = await Tools();
+        Assert.Equal(["Credit", "Refund", "Fee", "Interest", "Fine", "RevolvingCredit", "Other"], Enum(tools["add_statement_adjustment"], "kind"));
+        Assert.Equal(["Planned", "Confirmed", "Cancelled"], Enum(tools["list_card_purchases"], "status"));
+        Assert.Equal(["Active", "Blocked", "Closed"], Enum(tools["update_card"], "status"));
+        Assert.Equal(["Simple", "Envelope", "StrictZbb"], Enum(tools["set_budget_mode"], "mode"));
+        Assert.Equal(["All", "Following"], Enum(tools["update_schedule"], "scope"));
+        Assert.Equal(["Income", "Expense"], Enum(tools["create_category"], "kind"));
+        Assert.Equal(["Category", "Goal", "Statement"], Enum(tools["move_reservation"], "toKind"));
+        Assert.Equal(["Emergency", "Maintenance", "Purchase", "Other"], Enum(tools["create_goal"], "kind"));
+    }
+
+    [Fact]
+    public async Task NewTools_DeclareTheirLimits()
+    {
+        var tools = await Tools();
+        Assert.Equal(1, Input(tools["add_statement_adjustment"], "amountCents").GetProperty("minimum").GetInt64());
+        Assert.Equal(0, Input(tools["set_budget_line"], "plannedCents").GetProperty("minimum").GetInt64());
+        Assert.True(Input(tools["set_budget_line"], "month").TryGetProperty("pattern", out _));
+        Assert.True(Input(tools["copy_previous_budget"], "month").TryGetProperty("pattern", out _));
+        Assert.Equal(1, Input(tools["reverse_transaction"], "reason").GetProperty("minLength").GetInt32());
+        Assert.Equal(200, Input(tools["reverse_transaction"], "reason").GetProperty("maxLength").GetInt32());
+        Assert.Equal(1, Input(tools["create_loan"], "installments").GetProperty("minItems").GetInt32());
+        Assert.Equal(31, Input(tools["update_card"], "closingDay").GetProperty("maximum").GetInt32());
+        Assert.Equal(23, Input(tools["update_schedule"], "nthBusinessDay").GetProperty("maximum").GetInt32());
+        Assert.Equal(1, Input(tools["contribute_to_goal"], "amountCents").GetProperty("minimum").GetInt64());
+    }
+
+    [Fact]
+    public async Task Annotations_MatchWhatEachToolDoes()
+    {
+        var tools = await Tools();
+        string[] undo = ["reverse_transaction", "cancel_card_purchase", "archive_account"];
+        foreach (var name in undo)
+        {
+            Assert.True(tools[name].ProtocolTool.Annotations?.DestructiveHint, name);
+            Assert.Contains("Nada é apagado", tools[name].Description);
+        }
+        Assert.All(tools.Values.Where(t => !undo.Contains(t.Name)), t => Assert.NotEqual(true, t.ProtocolTool.Annotations?.DestructiveHint));
+        string[] reads = ["get_account_balance", "get_transaction", "list_card_purchases", "get_card_purchase", "list_schedules", "list_occurrences",
+            "list_reservations", "list_loans", "get_loan", "get_income_expense_report", "get_spending_by_category", "reconcile_account_balance"];
+        Assert.All(reads, r => Assert.True(tools[r].ProtocolTool.Annotations?.ReadOnlyHint, r));
+        Assert.All(tools.Values.Where(t => t.ProtocolTool.Annotations?.ReadOnlyHint != true && t.Name != "preview_statement_import"),
+            t => Assert.Contains("confirmar explicitamente", t.Description));
     }
 }

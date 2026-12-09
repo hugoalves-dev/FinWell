@@ -9,6 +9,11 @@ using FinWell.Application.Dashboard;
 using FinWell.Application.Forecast;
 using FinWell.Application.Goals;
 using FinWell.Application.Imports;
+using FinWell.Application.Loans;
+using FinWell.Application.Model;
+using FinWell.Application.Reports;
+using FinWell.Application.Reservations;
+using FinWell.Application.Schedules;
 using FinWell.Application.Transactions;
 using FinWell.Domain;
 using ModelContextProtocol.Server;
@@ -28,6 +33,11 @@ public sealed record McpTransactionsPage(DateOnly AsOf, IReadOnlyList<Transactio
 public sealed record McpForecast(
     DateOnly AsOf, DateOnly From, DateOnly To, long StartBalanceCents, long EndBalanceCents, long LowestBalanceCents, DateOnly LowestBalanceDate,
     DateOnly? FirstNegativeDate, IReadOnlyList<ForecastMonthDto> Months, IReadOnlyList<ForecastEventDto> Events, string Note);
+
+public sealed record McpReservations(DateOnly AsOf, IReadOnlyList<BucketDto> Buckets, long TotalReservedCents, long FreeCashCents,
+    long FreeCashAfterReservationsCents, bool ReservationAboveCash, string Note);
+
+public sealed record McpReport<T>(DateOnly From, DateOnly To, T Result, string Note);
 
 /// <summary>Read-only MCP tools: same application services and data as the REST API.</summary>
 [McpServerToolType]
@@ -131,4 +141,116 @@ public sealed class ReadTools
     [Description("Registros importados aguardando revisão, com sugestões de conciliação (heurísticas, não provas).")]
     public static async Task<McpList<ExternalRecordDto>> ListPendingImports(ReconciliationService reconciliation, IClock clock, CancellationToken ct) =>
         new(clock.Today, (await reconciliation.ListAsync(null, ct)).Items.Take(100).ToList(), UntrustedNote);
+
+    [McpServerTool(Name = "get_account_balance", Title = "Saldo de uma conta", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Saldo contabilizado de uma conta numa data (ativos positivos, dívidas negativas). Use para conferir uma conta específica; para todas as contas use list_accounts.")]
+    public static async Task<AccountBalanceDto> GetAccountBalance(AccountService accounts, IClock clock,
+        [Description("Id da conta (list_accounts)")] Guid accountId,
+        [Description("Data de referência yyyy-MM-dd (padrão: hoje)")] DateOnly? asOf = null, CancellationToken ct = default) =>
+        await accounts.BalanceAsync(accountId, asOf ?? clock.Today, ct);
+
+    [McpServerTool(Name = "get_transaction", Title = "Detalhar lançamento", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Detalhe de um lançamento: divisões por categoria, origem (Manual, Import, Mcp, Schedule) e vínculos de estorno. " +
+        "Use antes de reverse_transaction para conferir o que será estornado. " + UntrustedNote)]
+    public static Task<TransactionDto> GetTransaction(TransactionService transactions,
+        [Description("Id do lançamento (list_transactions)")] Guid transactionId, CancellationToken ct = default) =>
+        transactions.GetAsync(transactionId, ct);
+
+    [McpServerTool(Name = "list_card_purchases", Title = "Listar compras do cartão", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Compras de um cartão com parcelas e faturas. Filtre por status: Planned (só plano), Confirmed (feita) ou Cancelled. " +
+        "Use para achar o id antes de cancel_card_purchase ou confirm_planned_purchase. " + UntrustedNote)]
+    public static async Task<McpList<PurchaseDto>> ListCardPurchases(CardService cards, IClock clock,
+        [Description("Id do cartão (get_card_overview)")] Guid cardId,
+        [Description("Planned, Confirmed ou Cancelled (padrão: todas)")] PurchaseStatus? status = null, CancellationToken ct = default) =>
+        new(clock.Today, await cards.ListPurchasesAsync(cardId, status, ct), UntrustedNote);
+
+    [McpServerTool(Name = "get_card_purchase", Title = "Detalhar compra no cartão", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Detalhe de uma compra no cartão: status, parcelas, fatura de cada parcela e quais foram canceladas. " + UntrustedNote)]
+    public static Task<PurchaseDto> GetCardPurchase(CardService cards,
+        [Description("Id da compra (list_card_purchases)")] Guid purchaseId, CancellationToken ct = default) =>
+        cards.GetPurchaseAsync(purchaseId, ct);
+
+    [McpServerTool(Name = "list_schedules", Title = "Listar recorrências", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Recorrências cadastradas (salário, contas fixas, assinaturas) com regra, valor, conta, se estão pausadas e a próxima ocorrência. " +
+        "Para as previsões geradas por elas (e seus ids), use list_occurrences.")]
+    public static async Task<McpList<ScheduleDto>> ListSchedules(ScheduleService schedules, IClock clock, CancellationToken ct) =>
+        new(clock.Today, await schedules.ListAsync(ct));
+
+    [McpServerTool(Name = "list_occurrences", Title = "Listar previsões de recorrências", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Ocorrências previstas, confirmadas ou puladas das recorrências num período, com id, valor, data esperada e se estão vencidas. " +
+        "Use para achar o id antes de confirm_occurrence, skip_occurrence ou update_occurrence. Previsões não são saldo real.")]
+    public static async Task<McpList<OccurrenceDto>> ListOccurrences(OccurrenceService occurrences, IClock clock,
+        [Description("Início yyyy-MM-dd (padrão: hoje − 30 dias)")] DateOnly? from = null,
+        [Description("Fim yyyy-MM-dd (padrão: hoje + 2 meses)")] DateOnly? to = null,
+        [Description("Expected (prevista), Confirmed ou Skipped (padrão: todas)")] OccurrenceStatus? status = null,
+        CancellationToken ct = default)
+    {
+        var today = clock.Today;
+        var start = from ?? today.AddDays(-30);
+        var end = to ?? today.AddMonths(2);
+        if (end < start) throw AppException.Invalid("O fim deve ser igual ou posterior ao início.");
+        if (end > start.AddYears(2)) throw AppException.Invalid("Período máximo de 2 anos.");
+        return new(today, await occurrences.ListAsync(start, end, status, ct));
+    }
+
+    [McpServerTool(Name = "list_reservations", Title = "Listar reservas", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Envelopes e reservas (por categoria, meta ou fatura) com saldo reservado, e o caixa livre antes e depois das reservas. " +
+        "Reservas são marcações internas sobre dinheiro real; não são contas bancárias.")]
+    public static async Task<McpReservations> ListReservations(ReservationService reservations, IClock clock, CancellationToken ct)
+    {
+        var list = await reservations.ListAsync(ct);
+        var free = await reservations.FreeCashAsync(clock.Today, ct);
+        return new McpReservations(free.AsOf, list.Buckets, list.TotalReservedCents, free.FreeCashCents, free.FreeCashAfterReservationsCents,
+            free.ReservationAboveCash, free.ReservationAboveCash ? "Reservas acima do caixa livre real." : "Valores em centavos BRL.");
+    }
+
+    [McpServerTool(Name = "list_loans", Title = "Listar financiamentos", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Financiamentos e empréstimos com saldo devedor (quando conhecido; nunca estimado), parcelas pagas e restantes.")]
+    public static async Task<McpList<LoanDto>> ListLoans(LoanService loans, IClock clock, CancellationToken ct) =>
+        new(clock.Today, await loans.ListAsync(ct), "outstandingCents nulo = saldo devedor desconhecido, não zero.");
+
+    [McpServerTool(Name = "get_loan", Title = "Detalhar financiamento", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Detalhe de um financiamento com todas as parcelas (vencimento, valor, principal/juros quando informados, paga ou vencida). " +
+        "Use para achar o número da parcela antes de pay_loan_installment.")]
+    public static Task<LoanDto> GetLoan(LoanService loans,
+        [Description("Id do financiamento (list_loans)")] Guid loanId, CancellationToken ct = default) =>
+        loans.GetAsync(loanId, ct);
+
+    [McpServerTool(Name = "get_income_expense_report", Title = "Relatório de receitas e despesas", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Receitas, despesas e resultado líquido realizados num período, pela data de lançamento no razão. " +
+        "Transferências e pagamentos de fatura se anulam (não contam como despesa). Não inclui previsões.")]
+    public static async Task<McpReport<IncomeExpenseDto>> GetIncomeExpenseReport(ReportService reports,
+        [Description("Início yyyy-MM-dd")] DateOnly from,
+        [Description("Fim yyyy-MM-dd")] DateOnly to, CancellationToken ct = default)
+    {
+        EnsurePeriod(from, to);
+        return new(from, to, await reports.IncomeExpenseAsync(from, to, ct), "Valores realizados em centavos BRL.");
+    }
+
+    [McpServerTool(Name = "get_spending_by_category", Title = "Gastos por categoria", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Despesas realizadas por categoria num período (compras no cartão contam na data da compra). " +
+        "Para planejado × realizado do mês use get_budget.")]
+    public static async Task<McpReport<IReadOnlyList<CategorySpendDto>>> GetSpendingByCategory(ReportService reports,
+        [Description("Início yyyy-MM-dd")] DateOnly from,
+        [Description("Fim yyyy-MM-dd")] DateOnly to, CancellationToken ct = default)
+    {
+        EnsurePeriod(from, to);
+        return new(from, to, await reports.SpendingByCategoryAsync(from, to, ct), "Valores realizados em centavos BRL.");
+    }
+
+    [McpServerTool(Name = "reconcile_account_balance", Title = "Conferir saldo com o extrato", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Compara o saldo do extrato do banco com o do FinWell numa data e mostra a diferença e os importados ainda pendentes de revisão até essa data. " +
+        "Não grava nada. Se não bater, revise as importações pendentes antes; só use adjust_account_balance se a diferença continuar sem explicação.")]
+    public static Task<BalanceReconciliationDto> ReconcileAccountBalance(ReconciliationService reconciliation,
+        [Description("Conta de caixa (list_accounts)")] Guid accountId,
+        [Description("Data do saldo do extrato yyyy-MM-dd")] DateOnly statementDate,
+        [Description("Saldo informado pelo banco, em centavos (pode ser negativo)")] long statementBalanceCents,
+        CancellationToken ct = default) =>
+        reconciliation.ReconcileBalanceAsync(new BalanceReconciliationRequest(accountId, statementDate, statementBalanceCents), ct);
+
+    private static void EnsurePeriod(DateOnly from, DateOnly to)
+    {
+        if (to < from) throw AppException.Invalid("O fim deve ser igual ou posterior ao início.");
+        if (to > from.AddYears(5)) throw AppException.Invalid("Período máximo de 5 anos.");
+    }
 }
