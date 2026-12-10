@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, Eye, EyeOff, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Sun, WifiOff } from "lucide-react";
+import { Ellipsis, Eye, EyeOff, LogIn, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Sun, WifiOff } from "lucide-react";
 import { motion } from "motion/react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOnline } from "@/hooks/use-media-query";
+import { isSessionExpired, signInAgain, subscribeSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { navItems } from "./navigation";
 
@@ -21,6 +22,7 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const location = useLocation();
   const online = useOnline();
+  const sessionExpired = useSyncExternalStore(subscribeSession, isSessionExpired);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -104,7 +106,7 @@ export function AppShell() {
             transition={{ duration: 0.18, ease: "easeOut" }}
             className="mx-auto max-w-7xl"
           >
-            {online ? <Outlet /> : <OfflineContent />}
+            {!online ? <OfflineContent /> : sessionExpired ? <SessionExpiredContent /> : <Outlet />}
           </motion.div>
         </main>
       </div>
@@ -252,6 +254,28 @@ function UpdatePrompt() {
           Atualizar agora
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Access session gone: one clear way back to the sign-in instead of an error on every card. */
+function SessionExpiredContent() {
+  const [starting, setStarting] = useState(false);
+  return (
+    <div role="alert" className="mx-auto mt-16 max-w-md text-center">
+      <LogIn className="mx-auto size-8 text-muted-foreground" aria-hidden />
+      <h1 className="mt-4 text-xl font-semibold">Sua sessão expirou</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Entre novamente para continuar. Você volta para esta mesma página.</p>
+      <Button
+        className="mt-6"
+        disabled={starting}
+        onClick={() => {
+          setStarting(true);
+          void signInAgain().finally(() => setTimeout(() => setStarting(false), 3000));
+        }}
+      >
+        <LogIn aria-hidden /> Entrar novamente
+      </Button>
     </div>
   );
 }

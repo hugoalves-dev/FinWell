@@ -1,4 +1,3 @@
 <pt-BR>
-- Você continua logado ao fechar e abrir o app de novo; o login só é pedido quando a sessão expira.
-- Zoom por pinça bloqueado também na página, como em um app nativo.
+- Quando a sessão expira, o app abre o login sozinho em vez de mostrar erros, e a tela "Sua sessão expirou" tem um botão para entrar de novo (não é mais preciso apagar os dados do app).
 </pt-BR>

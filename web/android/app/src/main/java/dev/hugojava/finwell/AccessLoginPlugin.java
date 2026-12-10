@@ -8,6 +8,8 @@ import android.util.Base64;
 import android.webkit.CookieManager;
 import androidx.browser.customtabs.CustomTabsIntent;
 import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -47,6 +49,18 @@ public class AccessLoginPlugin extends Plugin {
             return true;
         }
         return null;
+    }
+
+    /**
+     * Called by the page when the Access session is gone (an API call was redirected to sign-in or answered 401), so
+     * the login never depends on the WebView seeing the Access redirect of a navigation.
+     */
+    @PluginMethod
+    public void signIn(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            startLogin();
+            call.resolve();
+        });
     }
 
     private void startLogin() {
