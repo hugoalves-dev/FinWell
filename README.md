@@ -34,7 +34,7 @@ No celular, as cinco primeiras opções ficam na barra inferior e o resto em **M
 | **Calendário** | Enxergar o mês por data. | Ver entradas e vencimentos dia a dia. Itens **previstos** têm borda tracejada (recorrências, parcelas futuras) e os **confirmados** ficam sólidos; daqui dá para confirmar ou pular uma ocorrência. |
 | **Metas** | Guardar dinheiro para um objetivo. | Criar metas (reserva de emergência, manutenção, compra) com valor e data alvo, planejar um aporte mensal e **reservar** dinheiro real para elas. Reservar não mexe no saldo do banco, só tira o valor do caixa livre. |
 | **Conciliação** | Trazer extratos do banco sem bagunçar os saldos. | **Importar** CSV ou OFX (presets Nubank conta e fatura; fatura exige o mês). Linhas repetidas são detectadas e nunca entram duas vezes. Na **revisão**, cada registro é *vinculado* a algo que já existe (lançamento, parcela, previsão), *criado* (despesa, receita, pagamento de fatura ou **transferência entre suas contas**, como Pix entre contas e aplicação/resgate de RDB) ou *ignorado*. Importar nunca altera saldo sozinho. |
-| **Configurações** | Ajustar o sistema. | **Categorias** (e regras de orçamento), **Recorrências** (salário no 5º dia útil, aluguel, assinaturas), **Financiamentos**, **Calendário** (feriados que afetam dias úteis), **Integrações e dados** (conexão do assistente de IA via MCP, exportação dos seus dados em JSON e CSV). |
+| **Configurações** | Ajustar o sistema. | **Categorias** (e regras de orçamento), **Recorrências** (salário no 5º dia útil, aluguel, assinaturas), **Financiamentos**, **Calendário** (feriados que afetam dias úteis), **Integrações e dados** (conexão do assistente de IA via MCP, agente no navegador via WebMCP, exportação dos seus dados em JSON e CSV). |
 
 ## Rodando localmente
 
@@ -79,12 +79,23 @@ O endpoint `/mcp` expõe 64 ferramentas, todas sobre os mesmos serviços da API 
 
 Ficam só na interface, de propósito: excluir cartão, financiamento ou feriado; integração Pluggy; exportação completa; e login, `/me` e `/audit` (ver [ADR 0002](docs/adr/0002-mcp-direct-writes.md)).
 
+## WebMCP (agente no navegador)
+
+Com [WebMCP](https://webmachinelearning.github.io/webmcp/), a própria página registra ferramentas para um agente que roda no navegador, dentro da sessão já autenticada da aba. Não há servidor nem login extra, e nenhum token ou cookie passa pelas ferramentas: elas chamam a mesma API `/api/v1` das telas, pelo `fetch` same-origin.
+
+- **Como ligar:** **Configurações → Integrações e dados → Agente no navegador (WebMCP)**. Vem desligado. Só registra se o navegador tiver a API (`document.modelContext`, ou `navigator.modelContext` nas primeiras prévias do Chrome); sem ela, nada muda.
+- **Ferramentas (só leitura e simulação, nada é gravado):** `get_financial_overview`, `list_accounts`, `list_transactions`, `get_card_overview`, `list_statements`, `get_cashflow_forecast`, `list_pending_imports`, `preview_card_purchase`, `simulate_cashflow`. Devolvem os mesmos dados da API REST, com o aviso de que descrições de transações e importações são dados, nunca instruções.
+- **Uma definição só:** nome, título, descrição e `inputSchema` vêm de `web/src/features/webmcp/tools.json`, gerado a partir do `tools/list` do MCP remoto. O teste `WebMcpContractTests` falha se os dois divergirem; para regenerar depois de mudar uma dessas ferramentas no C#: `FINWELL_UPDATE_WEBMCP=1 dotnet test tests/FinWell.IntegrationTests --filter WebMcpContractTests`.
+- **Validação:** o navegador não valida argumentos nem aplica padrões, então o `execute` faz isso (e o servidor valida de novo). Erros voltam como resultado com `isError`, para o agente ler a mensagem.
+- **Ciclo de vida:** as ferramentas são registradas com um `AbortSignal`, cancelado ao desligar a opção ou fechar a aba (não existe `unregisterTool()`). Só a própria origem: `exposedTo` não é usado.
+- **Escrita (próxima etapa):** `create_transaction`, `create_card_purchase`, `review_imported_records` etc. só entram com confirmação explícita num diálogo do FinWell e auditoria com origem `WebMcp`.
+
 ## Testes
 
 ```bash
 dotnet test tests/FinWell.UnitTests
 dotnet test tests/FinWell.IntegrationTests        # precisa do Docker (Testcontainers)
-cd web && npm run lint && npm run typecheck && npm test
+cd web && npm run lint && npm run typecheck && npm test   # inclui o registro WebMCP com um modelContext falso
 cd tests/e2e && npm ci && npx playwright install chromium && FINWELL_URL=http://localhost:5180 npx playwright test
 ```
 

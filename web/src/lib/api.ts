@@ -19,7 +19,11 @@ export class ApiError extends Error {
   }
 }
 
-export interface MutationOptions {
+export interface RequestOptions {
+  signal?: AbortSignal;
+}
+
+export interface MutationOptions extends RequestOptions {
   /** Reuse the same key when retrying the same submission, so the server never applies it twice. */
   idempotencyKey?: string;
 }
@@ -42,8 +46,10 @@ async function request<T>(method: string, url: string, body?: unknown, options: 
       cache: "no-store",
       // The API never redirects; a redirect means Cloudflare Access is sending us to sign in.
       redirect: "manual",
+      signal: options.signal,
     });
-  } catch {
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
     throw new ApiError({ status: 0, title: "Sem conexão", detail: "Não foi possível falar com o servidor. Verifique sua conexão e tente novamente." });
   }
 
@@ -72,7 +78,7 @@ function safeJson(text: string): unknown {
 }
 
 export const api = {
-  get: <T>(url: string) => request<T>("GET", url),
+  get: <T>(url: string, options?: RequestOptions) => request<T>("GET", url, undefined, options),
   post: <T>(url: string, body?: unknown, options?: MutationOptions) => request<T>("POST", url, body ?? {}, options),
   put: <T>(url: string, body?: unknown, options?: MutationOptions) => request<T>("PUT", url, body ?? {}, options),
   patch: <T>(url: string, body?: unknown, options?: MutationOptions) => request<T>("PATCH", url, body ?? {}, options),

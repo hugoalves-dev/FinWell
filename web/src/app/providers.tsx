@@ -10,11 +10,13 @@ interface Preferences {
   togglePrivacy: () => void;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
+  webMcp: boolean;
+  setWebMcp: (enabled: boolean) => void;
 }
 
 const PreferencesContext = createContext<Preferences | null>(null);
 
-/** UI preferences only (theme, privacy mask, sidebar). Financial data is never persisted in the browser. */
+/** UI preferences only (theme, privacy mask, sidebar, WebMCP opt-in). Financial data is never persisted in the browser. */
 function stored<T extends string>(key: string, fallback: T, allowed: readonly T[]): T {
   const value = localStorage.getItem(key) as T | null;
   return value && allowed.includes(value) ? value : fallback;
@@ -24,6 +26,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemePreference>(() => stored("finwell.theme", "system", ["light", "dark", "system"] as const));
   const [privacy, setPrivacy] = useState(() => localStorage.getItem("finwell.privacy") === "1");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("finwell.sidebar") === "collapsed");
+  const [webMcp, setWebMcpState] = useState(() => localStorage.getItem("finwell.webmcp") === "1");
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   useEffect(() => {
@@ -60,9 +63,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const setWebMcp = useCallback((enabled: boolean) => {
+    localStorage.setItem("finwell.webmcp", enabled ? "1" : "0");
+    setWebMcpState(enabled);
+  }, []);
+
   const value = useMemo(
-    () => ({ theme, resolvedTheme, setTheme, privacy, togglePrivacy, sidebarCollapsed, toggleSidebar }),
-    [theme, resolvedTheme, setTheme, privacy, togglePrivacy, sidebarCollapsed, toggleSidebar],
+    () => ({ theme, resolvedTheme, setTheme, privacy, togglePrivacy, sidebarCollapsed, toggleSidebar, webMcp, setWebMcp }),
+    [theme, resolvedTheme, setTheme, privacy, togglePrivacy, sidebarCollapsed, toggleSidebar, webMcp, setWebMcp],
   );
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
 }

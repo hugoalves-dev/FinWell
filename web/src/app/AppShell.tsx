@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useWebMcp } from "@/features/webmcp/use-webmcp";
 import { useOnline } from "@/hooks/use-media-query";
 import { isSessionExpired, signInAgain, subscribeSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,8 @@ const QuickEntryDialog = lazy(() => import("@/features/transactions/QuickEntryDi
 import { usePreferences, type ThemePreference } from "./providers";
 
 export function AppShell() {
-  const { sidebarCollapsed, toggleSidebar } = usePreferences();
+  const { sidebarCollapsed, toggleSidebar, webMcp } = usePreferences();
+  useWebMcp(webMcp);
   const [entryOpen, setEntryOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const location = useLocation();
