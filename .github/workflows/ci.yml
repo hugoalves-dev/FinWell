@@ -33,6 +33,8 @@ jobs:
       - run: dotnet build FinWell.slnx -c Release --no-restore
       - name: Unit tests
         run: dotnet test tests/FinWell.UnitTests -c Release --no-build
+      - name: Clear stale Docker Hub credentials
+        run: docker logout docker.io || true
       - name: Integration tests (PostgreSQL via Testcontainers)
         run: dotnet test tests/FinWell.IntegrationTests -c Release --no-build
       - name: Migrations are up to date
