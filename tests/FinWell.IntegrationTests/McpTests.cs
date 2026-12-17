@@ -19,7 +19,7 @@ public class McpTests(PostgresFixture fx)
         "pay_statement", "allocate_reservation", "create_schedule", "preview_statement_import", "confirm_statement_import", "review_imported_records",
         "get_account_balance", "get_transaction", "list_card_purchases", "get_card_purchase", "list_schedules", "list_occurrences", "list_reservations",
         "list_loans", "get_loan", "get_income_expense_report", "get_spending_by_category", "reconcile_account_balance",
-        "reverse_transaction", "cancel_card_purchase", "adjust_account_balance", "add_statement_adjustment",
+        "reverse_transaction", "cancel_card_purchase", "adjust_account_balance", "add_statement_adjustment", "correct_card_purchase_cycle",
         "confirm_occurrence", "skip_occurrence", "update_occurrence", "update_schedule", "pause_schedule", "confirm_planned_purchase",
         "release_reservation", "move_reservation", "set_budget_line", "set_budget_mode", "copy_previous_budget",
         "create_goal", "update_goal", "contribute_to_goal", "withdraw_from_goal", "create_category", "update_category",
@@ -108,6 +108,80 @@ public class McpTests(PostgresFixture fx)
             ("cardId", cardId), ("purchasedOn", "2026-12-05"), ("totalCents", 120000), ("installmentCount", 6), ("description", "Notebook"), ("categoryId", cat))));
         Assert.Equal(6, purchase.GetProperty("installments").GetArrayLength());
         Assert.Equal(120000, (await api.GetAsync($"/api/v1/cards/{cardId}")).Cents("debtCents"));
+    }
+
+    [Fact]
+    public async Task CorrectPurchaseCycle_PreservesDebtPaymentsAndInstallmentIds()
+    {
+        var oldDate = fx.Clock.Today;
+        try
+        {
+            fx.Clock.Today = new DateOnly(2026, 12, 20);
+            var api = fx.NewUser();
+            var account = await CreateAccount(api, "Conta", 100000);
+            await using var client = await Connect(api.Email);
+            var card = Structured(await client.CallToolAsync("create_card", Args(
+                ("name", "Cartão"), ("issuer", "Banco"), ("limitCents", 500000), ("closingDay", 5), ("dueDay", 12))));
+            var cardId = card.Id();
+            var cashCategory = await CategoryId(api, "Compras");
+            async Task<JsonElement> Purchase(string name, long amount, int count) =>
+                Structured(await client.CallToolAsync("create_card_purchase", Args(
+                    ("cardId", cardId), ("purchasedOn", "2026-12-04"), ("totalCents", amount),
+                    ("installmentCount", count), ("description", name), ("categoryId", cashCategory))));
+            var legitimate = await Purchase("Compra legítima", 9000, 1);
+            var original = await Purchase("Compra com ciclo incorreto", 18000, 10);
+            var installments = original.GetProperty("installments").EnumerateArray().ToArray();
+            var source = installments[0].GetProperty("statementId").GetGuid();
+            await api.PostAsync($"/api/v1/statements/{source}/payments", new { fromAccountId = account, amountCents = 9000, paidOn = "2026-12-07" }, System.Net.HttpStatusCode.Created);
+            var debt = (await api.GetAsync($"/api/v1/cards/{cardId}")).Cents("debtCents");
+
+            var args = Args(("purchaseId", original.Id()), ("expectedFirstStatementMonth", "2026-12"),
+                ("firstStatementMonth", "2027-01"), ("reason", "Meses confirmados pelo emissor"));
+            await using var other = await Connect(fx.NewUser().Email);
+            var rejected = await other.CallToolAsync("correct_card_purchase_cycle", args);
+            Assert.True(rejected.IsError);
+
+            var conflicts = await client.CallToolAsync("correct_card_purchase_cycle", Args(
+                ("purchaseId", legitimate.Id()), ("expectedFirstStatementMonth", "2026-12"),
+                ("firstStatementMonth", "2027-01"), ("reason", "Não pode deixar a fatura paga com crédito")));
+            Assert.True(conflicts.IsError);
+
+            var corrected = Structured(await client.CallToolAsync("correct_card_purchase_cycle", args));
+            Assert.Equal(original.Id(), corrected.Id());
+            Assert.Equal(installments.Select(x => x.Id()), corrected.GetProperty("installments").EnumerateArray().Select(x => x.Id()));
+            Assert.Equal(Enumerable.Range(1, 10).Select(i => $"2027-{i:00}"),
+                corrected.GetProperty("installments").EnumerateArray().Select(x => x.GetProperty("statementMonth").GetString()));
+            Assert.All(corrected.GetProperty("installments").EnumerateArray(), x => Assert.Equal(1800, x.Cents("amountCents")));
+            var bill = await api.GetAsync($"/api/v1/statements/{source}");
+            Assert.Equal(0, bill.Cents("openCents"));
+            Assert.Equal(9000, bill.Cents("paidCents"));
+            Assert.Equal(debt, (await api.GetAsync($"/api/v1/cards/{cardId}")).Cents("debtCents"));
+
+            var replay = Structured(await client.CallToolAsync("correct_card_purchase_cycle", args));
+            Assert.Equal(corrected.GetProperty("installments").GetRawText(), replay.GetProperty("installments").GetRawText());
+
+            var cardAccount = card.GetProperty("accountId").GetGuid();
+            for (var n = 1; n <= 3; n++)
+            {
+                var preview = Structured(await client.CallToolAsync("preview_statement_import", Args(
+                    ("accountId", cardAccount), ("preset", "nubank-card"), ("statementMonth", $"2027-{n:00}"),
+                    ("content", $"date,title,amount\n2026-12-04,Compra com ciclo incorreto - Parcela {n}/10,18.00\n"))));
+                Structured(await client.CallToolAsync("confirm_statement_import", Args(("batchId", preview.Id()))));
+                var pending = Structured(await client.CallToolAsync("list_pending_imports", Args()));
+                var record = pending.GetProperty("items").EnumerateArray().Single();
+                var result = Structured(await client.CallToolAsync("review_imported_records", Args(("items", new[] {
+                    new { recordId = record.Id(), action = "Link", targetType = "Installment", targetId = installments[n - 1].Id() }
+                }))));
+                Assert.Equal(1, result.GetProperty("linked").GetInt32());
+            }
+            Assert.Equal(debt, (await api.GetAsync($"/api/v1/cards/{cardId}")).Cents("debtCents"));
+            var audit = await api.GetAsync("/api/v1/audit?take=40");
+            Assert.Single(audit.EnumerateArray(), a => a.GetProperty("operation").GetString() == "card.purchase.correct_cycle");
+        }
+        finally
+        {
+            fx.Clock.Today = oldDate;
+        }
     }
 
     [Fact]

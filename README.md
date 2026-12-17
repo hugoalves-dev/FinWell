@@ -69,12 +69,14 @@ No ambiente `Development` a autenticação usa uma identidade fixa (`dev@finwell
 
 ## Ferramentas MCP
 
-O endpoint `/mcp` expõe 64 ferramentas, todas sobre os mesmos serviços da API REST. As de escrita gravam na hora, com origem `Mcp` e auditoria `mcp:<dono>`, e a descrição de cada uma manda o agente confirmar com você antes. Com `Mcp:AllowWrites=false`, sobram só as de leitura e simulação.
+O endpoint `/mcp` expõe 65 ferramentas, todas sobre os mesmos serviços da API REST. As de escrita gravam na hora, com origem `Mcp` e auditoria `mcp:<dono>`, e a descrição de cada uma manda o agente confirmar com você antes. Com `Mcp:AllowWrites=false`, sobram só as de leitura e simulação.
+
+Para corrigir o ciclo de uma compra confirmada, use **Cartões → Compras → Corrigir ciclo** ou a ferramenta MCP `correct_card_purchase_cycle` (API: `POST /api/v1/purchases/{id}/correct-cycle`). Confirme a fatura inicial atual e a nova (mês do vencimento), além do motivo. A correção move as parcelas para um ciclo posterior sem cancelar a compra, alterar o razão ou transferir pagamentos. A operação rejeita destinos fechados, alocações que conflitem com importações já vinculadas e mudanças que deixem uma fatura paga acima do novo total.
 
 - **Leitura:** `get_financial_overview`, `list_accounts`, `get_account_balance`, `list_categories`, `list_transactions`, `get_transaction`, `get_card_overview`, `list_card_purchases`, `get_card_purchase`, `list_statements`, `get_statement`, `get_budget`, `get_cashflow_forecast`, `list_upcoming_obligations`, `list_schedules`, `list_occurrences`, `list_reservations`, `list_goals`, `list_loans`, `get_loan`, `get_income_expense_report`, `get_spending_by_category`, `list_pending_imports`, `reconcile_account_balance`.
 - **Simulação:** `preview_card_purchase`, `simulate_cashflow`, `preview_budget_allocation`.
 - **Lançamentos e importação:** `create_account`, `create_card`, `create_transaction`, `create_transfer`, `create_card_purchase`, `pay_statement`, `allocate_reservation`, `create_schedule`, `preview_statement_import`, `confirm_statement_import`, `review_imported_records`.
-- **Correções (nada é apagado):** `reverse_transaction`, `cancel_card_purchase`, `adjust_account_balance`, `add_statement_adjustment`.
+- **Correções (nada é apagado):** `reverse_transaction`, `cancel_card_purchase`, `correct_card_purchase_cycle`, `adjust_account_balance`, `add_statement_adjustment`.
 - **Planejamento e rotina:** `confirm_occurrence`, `skip_occurrence`, `update_occurrence`, `update_schedule`, `pause_schedule`, `confirm_planned_purchase`, `release_reservation`, `move_reservation`, `set_budget_line`, `set_budget_mode`, `copy_previous_budget`, `create_goal`, `update_goal`, `contribute_to_goal`, `withdraw_from_goal`, `create_category`, `update_category`, `update_card`, `set_card_issuer_limit`, `archive_account`, `create_loan`, `pay_loan_installment`.
 
 Ficam só na interface, de propósito: excluir cartão, financiamento ou feriado; integração Pluggy; exportação completa; e login, `/me` e `/audit` (ver [ADR 0002](docs/adr/0002-mcp-direct-writes.md)).

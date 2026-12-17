@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Info, Loader2, Plus, ShoppingBag, XCircle } from "lucide-react";
+import { ArrowLeft, CalendarArrowRight, CheckCircle2, Info, Loader2, Plus, ShoppingBag, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -34,6 +34,7 @@ export default function CardDetailPage() {
   const { privacy } = usePreferences();
   const [buying, setBuying] = useState(false);
   const [issuerLimit, setIssuerLimit] = useState(false);
+  const [correcting, setCorrecting] = useState<Purchase | null>(null);
   const [cancelling, setCancelling] = useState<Purchase | null>(null);
   const confirmPlanned = useFinanceMutation((p: Purchase) => api.post(`/purchases/${p.id}/confirm`, { purchasedOn: todayIso() }), { success: "Compra confirmada: dívida reconhecida." });
 
@@ -166,6 +167,11 @@ export default function CardDetailPage() {
                         <CheckCircle2 aria-hidden /> Comprei
                       </Button>
                     )}
+                    {p.status === "Confirmed" && (
+                      <Button size="sm" variant="ghost" onClick={() => setCorrecting(p)} aria-label={`Corrigir ciclo de ${p.description}`}>
+                        <CalendarArrowRight aria-hidden />
+                      </Button>
+                    )}
                     {p.status !== "Cancelled" && (
                       <Button size="sm" variant="ghost" onClick={() => setCancelling(p)} aria-label={`Cancelar ${p.description}`}>
                         <XCircle aria-hidden />
@@ -183,6 +189,7 @@ export default function CardDetailPage() {
         <PurchaseForm cardId={c.id} onDone={() => setBuying(false)} />
       </ResponsiveDialog>
       <IssuerLimitDialog open={issuerLimit} onOpenChange={setIssuerLimit} cardId={c.id} />
+      {correcting && <CorrectPurchaseCycleDialog purchase={correcting} onClose={() => setCorrecting(null)} />}
       <CancelPurchaseDialog purchase={cancelling} onClose={() => setCancelling(null)} />
     </>
   );
@@ -247,6 +254,38 @@ function CancelPurchaseDialog({ purchase, onClose }: { purchase: Purchase | null
           </Button>
         </div>
       )}
+    </ResponsiveDialog>
+  );
+}
+
+function CorrectPurchaseCycleDialog({ purchase, onClose }: { purchase: Purchase; onClose: () => void }) {
+  const [month, setMonth] = useState("");
+  const [reason, setReason] = useState("");
+  const correct = useFinanceMutation(
+    (_: void, key) => api.post(`/purchases/${purchase.id}/correct-cycle`, {
+      expectedFirstStatementMonth: purchase.firstStatementMonth,
+      firstStatementMonth: month,
+      reason: reason.trim(),
+    }, { idempotencyKey: key }),
+    { success: "Ciclo da compra corrigido.", onSuccess: onClose },
+  );
+  const valid = /^\d{4}-\d{2}$/.test(month) && month > purchase.firstStatementMonth && !!reason.trim();
+  return (
+    <ResponsiveDialog open onOpenChange={(open) => { if (!open) onClose(); }} title={`Corrigir ciclo — ${purchase.description}`}
+      description="Move todas as parcelas da compra. Não cria outra compra nem altera pagamentos registrados.">
+      <form className="space-y-4" onSubmit={(event) => {
+        event.preventDefault();
+        if (valid && !correct.isPending) correct.mutate();
+      }}>
+        <p className="text-sm">1ª fatura atual: {formatMonth(purchase.firstStatementMonth, "short")}</p>
+        <Field label="Nova primeira fatura" htmlFor="correct-cycle-month">
+          <Input id="correct-cycle-month" type="month" value={month} onChange={(event) => setMonth(event.target.value)} required />
+        </Field>
+        <Field label="Motivo" htmlFor="correct-cycle-reason">
+          <Input id="correct-cycle-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={200} required />
+        </Field>
+        <Button type="submit" className="w-full" disabled={!valid || correct.isPending}>Confirmar correção</Button>
+      </form>
     </ResponsiveDialog>
   );
 }

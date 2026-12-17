@@ -66,4 +66,15 @@ public sealed class CorrectionTools
         [Description("Categoria (opcional; padrão: conta de sistema conforme o tipo)")] Guid? categoryId = null,
         CancellationToken ct = default) =>
         statements.AdjustAsync(statementId, new AdjustmentRequest(kind, amountCents, description, date, categoryId), EntrySource.Mcp, ct);
+    [McpServerTool(Name = "correct_card_purchase_cycle", Title = "Corrigir ciclo de uma compra", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Move a compra confirmada para um ciclo posterior, incluindo suas parcelas. Não recria dívida ou pagamento. " +
+        "Antes de confirmar, mostre os ciclos atual e novo e os efeitos nas faturas." + Confirm)]
+    public static Task<PurchaseDto> CorrectCardPurchaseCycle(CardService cards,
+        [Description("Id da compra")] Guid purchaseId,
+        [Description("Mês inicial atual yyyy-MM")] string expectedFirstStatementMonth,
+        [Description("Novo mês inicial yyyy-MM")] string firstStatementMonth,
+        [Description("Motivo da correção")] string reason,
+        CancellationToken ct = default) =>
+        cards.CorrectCycleAsync(purchaseId, new CorrectPurchaseCycleRequest(expectedFirstStatementMonth, firstStatementMonth, reason),
+            EntrySource.Mcp, ct);
 }
