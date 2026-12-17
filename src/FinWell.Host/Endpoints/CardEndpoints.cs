@@ -39,6 +39,9 @@ public static class CardEndpoints
         purchases.MapPost("/{id:guid}/cancel", async (Guid id, CancelPurchaseRequest req, CardService s, CancellationToken ct) =>
             TypedResults.Ok(await s.CancelAsync(id, req, EntrySource.Manual, ct))).Idempotent();
 
+        purchases.MapPost("/{id:guid}/correct-cycle", async (Guid id, CorrectPurchaseCycleRequest req, CardService s, CancellationToken ct) =>
+            TypedResults.Ok(await s.CorrectCycleAsync(id, req, EntrySource.Manual, ct))).Idempotent();
+
         var statements = api.MapGroup("/statements").WithTags("Faturas");
         statements.MapGet("/", (StatementService s, CancellationToken ct) => s.SummariesAsync(null, ct));
         statements.MapGet("/{id:guid}", (Guid id, StatementService s, CancellationToken ct) => s.GetAsync(id, ct));

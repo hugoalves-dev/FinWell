@@ -26,6 +26,8 @@ public sealed record PurchaseRequest(
     string? Notes = null,
     IReadOnlyList<long>? InstallmentAmounts = null);
 
+public sealed record CorrectPurchaseCycleRequest(string ExpectedFirstStatementMonth, string FirstStatementMonth, string Reason);
+
 public sealed record CancelPurchaseRequest(string Reason, DateOnly? Date = null);
 
 public sealed record PayStatementRequest(Guid FromAccountId, long AmountCents, DateOnly PaidOn);
